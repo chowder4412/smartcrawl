@@ -44,6 +44,7 @@ export type Engine = EngineName;
 export type FeatureFlag = EngineFeatureName;
 
 export interface EngineScrapeResult {
+  cacheable?: boolean;
   url: string;
 
   html: string;

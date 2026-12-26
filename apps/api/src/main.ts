@@ -8,11 +8,15 @@
  * code a process runs is still its role's own module.
  */
 import { coreParts, createService, defaultModules, run } from "./service";
+import { localUsageBilling } from "./services/local-usage";
 
 /** Builds the service and starts one of its process roles in this process. */
 export function startRole(role: string): Promise<void> {
   return run(
-    createService({ modules: defaultModules() }, coreParts()),
+    createService(
+      { modules: { ...defaultModules(), billing: localUsageBilling() } },
+      coreParts(),
+    ),
     role,
     __filename,
   );
