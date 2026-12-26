@@ -1,0 +1,62 @@
+{
+  "cli": {
+    "sha256": "fe66b45a0db78dbbfb3cb65c2ee16a05de877c98f9a5b429b0f4405ae1c0ad0a",
+    "copies": 1
+  },
+  "crawlee": {
+    "sha256": "eaa4ee7ec570783bb98126bf15c7ea09f830d5ebc116c1e29b35ef048c3f3470",
+    "copies": 1
+  },
+  "antigravity": {
+    "sha256": "911e2a4ce7ec8c63cf98a1193a58547c7558a5d53a7d74aa4699935b66b5ba92",
+    "copies": 1
+  },
+  "claude": {
+    "sha256": "bf696d494b27ddc75f76c2c0cb4216ab6ada8feb0df3aef6cb17a1aa5154f257",
+    "copies": 1
+  },
+  "docs": {
+    "sha256": "9bf7b4effdc04f44524a8c7b87bffb336337550cda0a0647698ed699b3258d2e",
+    "copies": 1
+  },
+  "upstream": {
+    "sha256": "1f6236f23d0dbef8cf72bc509e530bbf519abaed7a94c963a235a708fecbe35e",
+    "copies": 1
+  },
+  "mcp": {
+    "sha256": "123298e69ea92a8cc063c281f9f964f0ef89fcb24cf901e5953e983a4f92aa84",
+    "copies": 1
+  },
+  "firestarter": {
+    "sha256": "3e288874c49bbaef3bacd62c766b43bb9cc2af016724e29a729b45dd57b35a8e",
+    "copies": 1
+  },
+  "n8n": {
+    "sha256": "0f4b89dbb15f0b9413593a2d6648bc0bb97688ec198e80926d21584fab5510e8",
+    "copies": 1
+  },
+  "builder": {
+    "sha256": "91488085cc2804703f6ef1eecd4970b97b754937582435cd239da4ef22765c3f",
+    "copies": 2
+  },
+  "scouts": {
+    "sha256": "a0a9c923a89f26b60d18f017d40be57044f578bb92de6aa03baee0229a3f432d",
+    "copies": 1
+  },
+  "pdf-inspector": {
+    "sha256": "c4aed5630870880d8068b420c757ae091f2b8409c1bfa663efd1b674460c75c9",
+    "copies": 1
+  },
+  "skills": {
+    "sha256": "212afd51099811e3e7e16fc187137253c212b9260fe6a0d05e5c74987776867d",
+    "copies": 1
+  },
+  "web-agent": {
+    "sha256": "daa76a00d6bb3987ea34822345feb9b1882a32d13b1665d12c25b01cddfb1f4c",
+    "copies": 1
+  },
+  "yoji": {
+    "sha256": "361c9da080a67bba018e48c72a5ea44b7f80711320edb07bbb86ec06d19a0611",
+    "copies": 1
+  }
+}

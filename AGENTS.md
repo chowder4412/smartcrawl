@@ -17,3 +17,9 @@ When making changes to the API, here are the general steps you should take:
   - The full test suite takes a long time to run, so you should try to only execute the relevant tests locally, and let CI run the full test suite.
 4. Push to a branch, open a PR, and let CI run to verify your win condition.
 Keep these steps in mind while building your TODO list.
+
+## Local source comparison
+
+When working on Smartcrawl features, run `python tools/sources.py check` from the repository root when the local archives are available. Review the relevant original implementation in `_local/platform` and the missing operations in `_local/platform/routes.json`. Repeat the comparison after changing API routes. For a fresh local workspace, use `python tools/sources.py build` first. See `tools/README.md` for alternate archive paths, client builds and tests.
+
+Keep archives, extracted files and generated client trees local. A matching route declaration or successful client build does not establish behavioral parity. Report the live test results and any unverified capabilities separately.
