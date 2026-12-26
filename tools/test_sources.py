@@ -7,6 +7,7 @@ from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
 import sources
+from companions import localize
 
 
 class SourceTests(unittest.TestCase):
@@ -61,6 +62,13 @@ class SourceTests(unittest.TestCase):
         sources.sync(self.archive, self.folder, True)
         self.assertFalse((self.folder / "link").exists())
         self.assertEqual((self.folder / "link.symlink.txt").read_text(), "../../outside")
+
+    def test_companion_urls_use_the_correct_service_without_secret_paths(self):
+        for key in ("{FIRECRAWL_API_KEY}", "${accessToken}"):
+            target = localize("https://mcp.firecrawl.dev/" + key + "/v2/mcp")
+            self.assertEqual(target, "http://127.0.0.1:3102/v2/mcp")
+        credits = localize("https://api.firecrawl.dev/v1/team/credit-usage")
+        self.assertEqual(credits, "http://localhost:3002/v2/team/credit-usage")
 
     def test_missing_and_retired_routes_are_distinct(self):
         docs = self.local / "docs/api-reference"

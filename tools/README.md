@@ -32,7 +32,7 @@ These steps install locked JavaScript dependencies for the selected clients, com
 | Component | Local integration |
 | --- | --- |
 | CLI and MCP | Both link to the local Smartcrawl JavaScript SDK. Run `node _local/platform/clients/cli/dist/index.js --help`. The stdio configuration is in `_local/platform/mcp.json`. The default API is `http://localhost:3002`. |
-| Claude and Antigravity | Derived plugin files point to that stdio server. Host installation and sign-in are separate. |
+| Claude and Antigravity | Derived plugin files point to that stdio server. Host installation and sign-in are separate. For a local agent builder that uses HTTP, run `python tools/mcp_http.py` to serve `http://127.0.0.1:3102/v2/mcp` while needed. |
 | n8n | The optional node build uses the local v2 URL. A container needs a reachable URL for the API in its credential settings. |
 | Agent builder, Scouts, Firestarter, web agent, Yoji and skills | `companions.py` creates local working copies under `apps` inside the platform folder. See `companion-changes.json` for adjusted call sites. These retain their own dependency versions. Their databases, AI services, hosted integrations, older API contracts and app setup need independent verification. |
 | Crawlee and PDF Inspector | Standalone source trees available for review. The API uses its existing engines and parsers. |

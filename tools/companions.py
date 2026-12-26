@@ -16,7 +16,15 @@ def localize(text):
     text = text.replace("https://api.firecrawl.dev/v1/team/credit-usage", API + "/v2/team/credit-usage")
     text = text.replace("https://api.firecrawl.dev", API)
     text = text.replace("wss://api.firecrawl.dev", "ws://localhost:3002")
-    text = text.replace("https://mcp.firecrawl.dev", API)
+    text = re.sub(r"https://mcp\.firecrawl\.dev/(?:\{FIRECRAWL_API_KEY\}|\$\{accessToken\})/v2/mcp",
+                  "http://127.0.0.1:3102/v2/mcp", text)
+    text = text.replace("https://mcp.firecrawl.dev", "http://127.0.0.1:3102")
+    if "/team/credit-usage" in text:
+        text = text.replace(API + "/v1", API + "/v2")
+        for prop in ("remaining_credits", "plan_credits", "billing_period_start", "billing_period_end"):
+            parts = prop.split("_")
+            camel = parts[0] + "".join(part.title() for part in parts[1:])
+            text = text.replace("data.data?." + prop, "data.data?." + camel + " ?? data.data?." + prop)
     text = text.replace("FIRECRAWL_API_KEY", "SMARTCRAWL_API_KEY")
     text = text.replace("FIRECRAWL_API_URL", "SMARTCRAWL_API_URL")
     text = re.sub(r'new (Firecrawl(?:App)?)\(\{(?![^{}]*\bapiUrl\b)',
