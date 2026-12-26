@@ -8,6 +8,7 @@ import {
   Page,
 } from 'playwright';
 import dotenv from 'dotenv';
+import { capture, runActions, type Action, type Capture } from './helpers/actions';
 import UserAgent from 'user-agents';
 import { getError } from './helpers/get_error';
 import { Server } from 'proxy-chain';
@@ -150,6 +151,8 @@ const AD_SERVING_DOMAINS = [
 ];
 
 interface UrlModel {
+  screenshot?: Capture;
+  actions?: Action[];
   url: string;
   wait_after_load?: number;
   timeout?: number;
@@ -264,6 +267,8 @@ const scrapePage = async (
   timeout: number,
   checkSelector: string | undefined,
   securityState: ContextSecurityState,
+  actions?: Action[],
+  screenshot?: Capture,
 ) => {
   console.log(
     `Navigating to ${url} with waitUntil: ${waitUntil} and timeout: ${timeout}ms`,
@@ -293,6 +298,8 @@ const scrapePage = async (
     }
   }
 
+  const actionResults = actions?.length ? await runActions(page, actions) : undefined;
+  const image = screenshot ? await capture(page, screenshot) : undefined;
   let headers = null,
     content = await page.content(),
     landedUrl = page.url();
@@ -324,6 +331,9 @@ const scrapePage = async (
 
   return {
     content,
+    screenshot: image,
+    actions: actionResults,
+    cacheable: !!headers && !headers['set-cookie'] && !/no-store|private|no-cache/i.test(headers['cache-control'] ?? ''),
     // Where the returned content came from: page.url() for rendered HTML
     // (covers HTTP 3xx and client-side redirects), response.url() for raw
     // JSON/text bodies, which come from the page.goto response.
@@ -368,6 +378,8 @@ app.post('/scrape', async (req: Request, res: Response) => {
     headers,
     check_selector,
     skip_tls_verification = false,
+    screenshot,
+    actions,
   }: UrlModel = req.body;
 
   console.log(`================= Scrape Request =================`);
@@ -412,6 +424,7 @@ app.post('/scrape', async (req: Request, res: Response) => {
 
   await pageSemaphore.acquire();
 
+  let deadline: NodeJS.Timeout | undefined;
   let requestContext: BrowserContext | null = null;
   let securityState: ContextSecurityState | null = null;
   let page: Page | null = null;
@@ -433,6 +446,11 @@ app.post('/scrape', async (req: Request, res: Response) => {
     requestContext = contextBundle.context;
     securityState = contextBundle.securityState;
     page = await requestContext.newPage();
+    if (screenshot || actions?.length) {
+      const budget = Math.min(Math.max(timeout || 15000, 1), 120000);
+      page.setDefaultTimeout(budget);
+      deadline = setTimeout(() => { void requestContext?.close().catch(() => {}); }, budget);
+    }
 
     if (headers) {
       // A Cookie header passed through setExtraHTTPHeaders is sent on the first
@@ -512,6 +530,8 @@ app.post('/scrape', async (req: Request, res: Response) => {
       timeout,
       check_selector,
       securityState,
+      actions,
+      screenshot,
     );
     const pageError =
       result.status !== 200 ? getError(result.status) : undefined;
@@ -526,6 +546,9 @@ app.post('/scrape', async (req: Request, res: Response) => {
 
     res.json({
       content: result.content,
+      screenshot: result.screenshot,
+      actions: result.actions,
+      cacheable: result.cacheable,
       pageStatusCode: result.status,
       contentType: result.contentType,
       url: result.url,
@@ -545,7 +568,8 @@ app.post('/scrape', async (req: Request, res: Response) => {
       .status(500)
       .json({ error: 'An error occurred while fetching the page.' });
   } finally {
-    if (page) await page.close();
+    clearTimeout(deadline);
+    if (page) await page.close().catch(() => {});
     if (requestContext) await requestContext.close();
     pageSemaphore.release();
   }

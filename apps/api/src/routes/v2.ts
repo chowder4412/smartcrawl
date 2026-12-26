@@ -39,6 +39,7 @@ import {
   validateJobIdParam,
 } from "./shared";
 import { queueStatusController } from "../controllers/v2/queue-status";
+import { usageController } from "../services/local-usage";
 import type { RequestWithAuth } from "../controllers/v2/types";
 import { openRequest, resolveRequestContext, service } from "../service";
 
@@ -339,3 +340,35 @@ v2Router.get(
   authMiddleware(RateLimiterMode.Account),
   wrap(queueStatusController),
 );
+
+v2Router.get(
+  "/team/credit-usage",
+  authMiddleware(RateLimiterMode.Account),
+  wrap(usageController("credits")),
+);
+v2Router.get(
+  "/team/token-usage",
+  authMiddleware(RateLimiterMode.Account),
+  wrap(usageController("tokens")),
+);
+v2Router.get(
+  "/team/credit-usage/historical",
+  authMiddleware(RateLimiterMode.Account),
+  wrap(usageController("credits", true)),
+);
+v2Router.get(
+  "/team/token-usage/historical",
+  authMiddleware(RateLimiterMode.Account),
+  wrap(usageController("tokens", true)),
+);
+
+const retiredExtract: express.RequestHandler = (_req, res) => {
+  res.status(410).json({
+    success: false,
+    code: "ENDPOINT_REMOVED",
+    error:
+      "Extraction jobs have been retired. Use POST /v2/scrape with the json format and a configured AI provider.",
+  });
+};
+v2Router.post("/extract", retiredExtract);
+v2Router.get("/extract/:jobId", retiredExtract);
