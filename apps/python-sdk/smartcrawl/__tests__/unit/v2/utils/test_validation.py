@@ -98,6 +98,15 @@ class TestValidateScrapeOptions:
 class TestPrepareScrapeOptions:
     """Unit tests for prepare_scrape_options function."""
 
+    def test_cache_settings_are_opt_in(self):
+        payload = prepare_scrape_options(ScrapeOptions(formats=["markdown"]))
+        assert "maxAge" not in payload
+        assert "storeInCache" not in payload
+
+        explicit = prepare_scrape_options(ScrapeOptions(max_age=0, store_in_cache=False))
+        assert explicit["maxAge"] == 0
+        assert explicit["storeInCache"] is False
+
     def test_prepare_none_options(self):
         """Test preparation with None options."""
         result = prepare_scrape_options(None)

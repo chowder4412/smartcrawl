@@ -864,15 +864,14 @@ def prepare_scrape_options(options: Optional[ScrapeOptions]) -> Optional[Dict[st
     if validated_options is None:
         return None
     
-    # Apply default values for None fields
+    # Leave caching to the server unless the caller explicitly opts in.
+    # Self-hosted servers can reject maxAge and storeInCache.
     default_values = {
         "only_main_content": True,
         "mobile": False,
         "remove_base64_images": True,
         "fast_mode": False,
         "block_ads": True,
-        "max_age": 14400000,
-        "store_in_cache": True
     }
     
     # Convert to dict and handle manual snake_case to camelCase conversion
