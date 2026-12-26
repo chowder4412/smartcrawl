@@ -277,9 +277,11 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/run-tests.sh" <<'CHECK'
           set -eu
+          curl --retry 30 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:3002/e2e-test
+          smoke=0
           if [ "$SDK" = javascript ]; then
             cd ../js-sdk/smartcrawl
-            node --input-type=module <<'JS'
+            node --input-type=module <<'JS' || smoke=$?
           import {Smartcrawl} from './dist/index.js';
           const sdk = new Smartcrawl({apiKey:'test'});
           const page = await sdk.scrape(process.env.TEST_SUITE_WEBSITE, {formats:['markdown']});
@@ -289,7 +291,7 @@ jobs:
             ./node_modules/.bin/vitest run src/__tests__/e2e/v2 --maxWorkers 2 --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/sdk.xml"
           else
             cd ../python-sdk
-            python - <<'PY'
+            python - <<'PY' || smoke=$?
           import os
           from smartcrawl import Smartcrawl
           sdk = Smartcrawl(api_key='test', api_url=os.environ['API_URL'])
@@ -299,6 +301,7 @@ jobs:
           PY
             python -m pytest smartcrawl/__tests__/e2e/v2 -q --tb=short --junitxml="$RUNNER_TEMP/sdk.xml"
           fi
+          exit "$smoke"
           CHECK
           pnpm harness bash "$RUNNER_TEMP/run-tests.sh"
       - name: Save SDK JUnit results
