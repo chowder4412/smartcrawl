@@ -40,6 +40,10 @@ import {
 } from "./shared";
 import { queueStatusController } from "../controllers/v2/queue-status";
 import { usageController } from "../services/local-usage";
+import {
+  activityController,
+  feedbackController,
+} from "../controllers/v2/local-activity";
 import type { RequestWithAuth } from "../controllers/v2/types";
 import { openRequest, resolveRequestContext, service } from "../service";
 
@@ -339,6 +343,22 @@ v2Router.get(
   "/team/queue-status",
   authMiddleware(RateLimiterMode.Account),
   wrap(queueStatusController),
+);
+
+v2Router.get(
+  "/team/activity",
+  authMiddleware(RateLimiterMode.Account),
+  wrap(activityController),
+);
+v2Router.post(
+  "/feedback",
+  authMiddleware(RateLimiterMode.Account),
+  wrap(feedbackController),
+);
+v2Router.post(
+  "/search/:jobId/feedback",
+  authMiddleware(RateLimiterMode.Account),
+  wrap(feedbackController),
 );
 
 v2Router.get(

@@ -333,6 +333,7 @@ const scrapePage = async (
     content,
     screenshot: image,
     actions: actionResults,
+    retentionForbidden: !headers || !!headers['set-cookie'] || /no-store|private/i.test(headers['cache-control'] ?? ''),
     cacheable: !!headers && !headers['set-cookie'] && !/no-store|private|no-cache/i.test(headers['cache-control'] ?? ''),
     // Where the returned content came from: page.url() for rendered HTML
     // (covers HTTP 3xx and client-side redirects), response.url() for raw
@@ -549,6 +550,7 @@ app.post('/scrape', async (req: Request, res: Response) => {
       screenshot: result.screenshot,
       actions: result.actions,
       cacheable: result.cacheable,
+      retentionForbidden: result.retentionForbidden,
       pageStatusCode: result.status,
       contentType: result.contentType,
       url: result.url,

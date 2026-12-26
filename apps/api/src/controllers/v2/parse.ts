@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { rememberJob } from "./local-activity";
 import { z } from "zod";
 
 import { logger as _logger } from "../../lib/logger";
@@ -805,6 +806,7 @@ export async function parseController(
         ...doc,
         metadata: {
           ...doc.metadata,
+          scrapeId: jobId,
           concurrencyLimited,
           concurrencyQueueDurationMs: concurrencyLimited
             ? lockTime || 0
@@ -820,6 +822,7 @@ export async function parseController(
         },
         [responseDocument],
       );
+      await rememberJob(req.auth.team_id, "parse", jobId, zeroDataRetention);
       return res.status(200).json(payload);
     },
     {

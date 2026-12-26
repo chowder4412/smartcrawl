@@ -1,4 +1,5 @@
 import type { Response } from "express";
+import { rememberJob } from "./local-activity";
 import { z } from "zod";
 import type {
   DefaultRequestParams,
@@ -279,5 +280,6 @@ export async function mapController(
     ...(warnings.length > 0 && { warning: warnings.join(" ") }),
   });
 
+  await rememberJob(req.auth.team_id, "map", result.job_id, zeroDataRetention);
   return res.status(200).json(response);
 }

@@ -5,6 +5,8 @@ import warnings
 from ...types import ExtractResponse, ScrapeOptions, ThreatProtectionOptions
 from ...utils.http_client_async import AsyncHttpClient
 from ...utils.validation import prepare_scrape_options
+from ...utils.error_handler import handle_response_error
+from ..extract_compat import replacement_request, replacement_result
 
 _EXTRACT_DEPRECATION_MSG = (
     "The extract endpoint is in maintenance mode and its use is discouraged. "
@@ -94,6 +96,11 @@ async def start_extract(
         threat_protection=threat_protection,
     )
     resp = await client.post("/v2/extract", body)
+    replacement = replacement_request(resp, body)
+    if replacement:
+        return replacement_result(await client.post("/v2/scrape", replacement), body)
+    if resp.status_code >= 400:
+        handle_response_error(resp, "extract")
     return ExtractResponse(**resp.json())
 
 

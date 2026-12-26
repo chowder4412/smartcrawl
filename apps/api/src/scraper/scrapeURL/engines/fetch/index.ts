@@ -479,6 +479,12 @@ export async function scrapeURLWithFetch(
 
   return {
     url: response.url,
+    retentionForbidden: response.headers.some(
+      ([name, value]) =>
+        name.toLowerCase() === "set-cookie" ||
+        (name.toLowerCase() === "cache-control" &&
+          /private|no-store/i.test(value)),
+    ),
     cacheable: !response.headers.some(
       ([name, value]) =>
         name.toLowerCase() === "set-cookie" ||

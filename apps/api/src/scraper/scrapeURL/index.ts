@@ -1432,7 +1432,16 @@ async function scrapeURLLoop(meta: Meta): Promise<ScrapeUrlResponse> {
     }
 
     document = await executeTransformers(meta, document);
-    await trackPage(meta, document);
+    if (!engineResult.retentionForbidden) {
+      await trackPage(meta, document);
+    } else if (hasFormatOfType(meta.options.formats, "changeTracking")) {
+      document.warning = [
+        document.warning,
+        "Change tracking skipped because the page prohibits storage.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }
 
     // Set final span attributes
     setSpanAttributes(span, {

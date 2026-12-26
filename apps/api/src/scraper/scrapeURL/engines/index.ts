@@ -45,6 +45,7 @@ export type FeatureFlag = EngineFeatureName;
 
 export interface EngineScrapeResult {
   cacheable?: boolean;
+  retentionForbidden?: boolean;
   url: string;
 
   html: string;
@@ -334,6 +335,17 @@ export async function buildFallbackList(
     selected = resolveCandidateEngines(meta, plan.candidates, byEngine, {
       suppressUnsupportedWarnings: plan.suppressUnsupportedWarnings,
     });
+  }
+
+  const screenshot = hasFormatOfType(meta.options.formats, "screenshot");
+  const needsUnsupportedAction = meta.options.actions?.some(
+    action =>
+      action.type === "executeJavascript" ||
+      action.type === "pdf" ||
+      (action.type === "screenshot" && action.format === "webp"),
+  );
+  if (needsUnsupportedAction || screenshot?.format === "webp") {
+    selected = selected.filter(entry => entry.engine !== "playwright");
   }
 
   if (hasFormatOfType(meta.options.formats, "rawBase64") !== undefined) {
