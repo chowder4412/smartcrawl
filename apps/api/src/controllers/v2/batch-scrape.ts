@@ -1,4 +1,5 @@
 import type { Response } from "express";
+import { rememberJob } from "./local-activity";
 import { v7 as uuidv7 } from "uuid";
 import type {
   BatchScrapeRequest,
@@ -387,5 +388,6 @@ export async function batchScrapeController(
     url: `${protocol}://${req.host}/v2/batch/scrape/${id}`,
     invalidURLs,
   });
+  await rememberJob(req.auth.team_id, "batch_scrape", id, zeroDataRetention);
   return res.status(200).json(payload);
 }

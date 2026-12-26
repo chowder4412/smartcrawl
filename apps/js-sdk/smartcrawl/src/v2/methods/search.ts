@@ -52,7 +52,7 @@ function prepareSearchPayload(req: SearchRequest): Record<string, unknown> {
   if (req.threatProtection != null)
     payload.threatProtection = req.threatProtection;
   if (req.scrapeOptions) {
-    const rawFormats = (req.scrapeOptions as ScrapeOptions).formats;
+    const rawFormats: unknown = (req.scrapeOptions as ScrapeOptions).formats;
     if (
       Array.isArray(rawFormats) &&
       rawFormats.some(
@@ -126,6 +126,13 @@ export async function search(
     if (data.news) out.news = transformArray<SearchResultNews>(data.news);
     if (data.images)
       out.images = transformArray<SearchResultImages>(data.images);
+    // Self-hosted search providers can omit an empty group entirely.
+    for (const source of request.sources ?? []) {
+      const type = typeof source === "string" ? source : source.type;
+      if (type === "web" || type === "news" || type === "images") {
+        out[type] ??= [];
+      }
+    }
     if (data.tools) out.tools = data.tools;
     if (data.skills) out.skills = data.skills;
     if (data.additionalResults) out.additionalResults = data.additionalResults;

@@ -1,4 +1,5 @@
 import type { Response } from "express";
+import { rememberJob } from "./local-activity";
 import { v7 as uuidv7 } from "uuid";
 import type {
   CrawlRequest,
@@ -370,5 +371,6 @@ export async function crawlController(
     responsePayload.finalCrawlerOptions = toJsonObject(finalCrawlerOptions);
   }
   const payload = await finalizeResponse(req, "crawl", responsePayload);
+  await rememberJob(req.auth.team_id, "crawl", id, zeroDataRetention);
   return res.status(200).json(payload);
 }

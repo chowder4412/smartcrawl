@@ -567,7 +567,9 @@ export function ensureValidParseFormats(formats?: ParseFormatOption[]): void {
   if (!formats) return;
 
   let parseFormatCount = 0;
-  for (const fmt of formats) {
+  // JavaScript callers can pass strings that the TypeScript API rules out.
+  const inputs: (ParseFormatOption | string)[] = formats;
+  for (const fmt of inputs) {
     if (typeof fmt === "string") {
       if (fmt === "json") {
         throw new Error("json format must be an object with { type: 'json', prompt, schema }");

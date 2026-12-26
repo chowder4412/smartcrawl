@@ -7,6 +7,7 @@ from ..types import AgentOptions
 from ..utils.http_client import HttpClient
 from ..utils.validation import prepare_scrape_options
 from ..utils.error_handler import handle_response_error
+from .extract_compat import replacement_request, replacement_result
 
 _EXTRACT_DEPRECATION_MSG = (
     "The extract endpoint is in maintenance mode and its use is discouraged. "
@@ -115,7 +116,10 @@ def start_extract(
         threat_protection=threat_protection,
     )
     resp = client.post("/v2/extract", body)
-    if not resp.ok:
+    replacement = replacement_request(resp, body)
+    if replacement:
+        return replacement_result(client.post("/v2/scrape", replacement), body)
+    if resp.status_code >= 400:
         handle_response_error(resp, "extract")
     payload = _normalize_extract_response_payload(resp.json())
     return ExtractResponse(**payload)

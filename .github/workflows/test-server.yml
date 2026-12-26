@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   self-host:
-    name: ${{ matrix.sdk }} / Playwright / PostgreSQL
+    name: ${{ matrix.sdk }} / ${{ matrix.engine }} / ${{ matrix.nuq }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -17,6 +17,19 @@ jobs:
         search: [searxng]
         ai: [no-ai]
         nuq: [postgres]
+        include:
+          - sdk: api
+            engine: fetch
+            nuq: postgres
+            proxy: no-proxy
+            ai: no-ai
+            search: searxng
+          - sdk: api
+            engine: fetch
+            nuq: fdb
+            proxy: no-proxy
+            ai: no-ai
+            search: searxng
     runs-on: ubuntu-24.04
     services:
       redis:
@@ -278,7 +291,7 @@ jobs:
         if: always() && matrix.sdk == 'api'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: junit-playwright-postgres
+          name: junit-${{ matrix.engine }}-${{ matrix.nuq }}
           path: apps/api/test-results/junit.xml
       - name: Run SDK tests with API server and workers
         if: matrix.sdk != 'api' 

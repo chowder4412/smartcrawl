@@ -46,6 +46,7 @@ export async function scrapeURLWithPlaywright(
     schema: z.object({
       content: z.string(),
       cacheable: z.boolean().optional(),
+      retentionForbidden: z.boolean().optional(),
       screenshot: z.string().optional(),
       actions: z
         .object({
@@ -93,6 +94,7 @@ export async function scrapeURLWithPlaywright(
     screenshot: response.screenshot,
     actions: response.actions,
     cacheable: response.cacheable,
+    retentionForbidden: response.retentionForbidden ?? true,
     markdown: isDirectMarkdown ? response.content : undefined,
     statusCode: response.pageStatusCode,
     error: response.pageError,

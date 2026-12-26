@@ -15,16 +15,14 @@ function toUploadBlob(input: ParseFile["data"], contentType?: string): Blob {
     return input;
   }
 
-  if (typeof Buffer !== "undefined" && Buffer.isBuffer(input)) {
-    return new Blob([input], { type: contentType });
-  }
-
   if (input instanceof ArrayBuffer) {
     return new Blob([input], { type: contentType });
   }
 
   if (ArrayBuffer.isView(input)) {
-    return new Blob([input], { type: contentType });
+    // Copy only the selected bytes, including for Buffer slices and shared views.
+    const bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    return new Blob([new Uint8Array(bytes)], { type: contentType });
   }
 
   if (typeof input === "string") {
