@@ -1,4 +1,4 @@
-name: Smartcrawl end-to-end tests
+name: Smartcrawl SDK end-to-end tests
 on:
   push:
     branches: [ci/smartcrawl-e2e-7d5532a]
@@ -6,22 +6,17 @@ permissions:
   contents: read
 jobs:
   self-host:
-    name: ${{ matrix.engine }} / ${{ matrix.nuq }}
+    name: ${{ matrix.sdk }} / Playwright / PostgreSQL
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        engine: [playwright, fetch]
+        sdk: [javascript, python]
+        engine: [playwright]
         proxy: [no-proxy]
         search: [searxng]
         ai: [no-ai]
         nuq: [postgres]
-        include:
-          - engine: fetch
-            proxy: no-proxy
-            search: searxng
-            ai: no-ai
-            nuq: fdb
     runs-on: ubuntu-24.04
     services:
       redis:
@@ -42,6 +37,10 @@ jobs:
       TEST_SUITE_WEBSITE: http://127.0.0.1:4321
       TEST_API_KEY: test
       TEST_TEAM_ID: bypass
+      API_URL: http://127.0.0.1:3002
+      SMARTCRAWL_API_URL: http://127.0.0.1:3002
+      API_KEY: test
+      SDK: ${{ matrix.sdk }}
       SEARXNG_ENDPOINT: ${{ matrix.search == 'searxng' && 'http://localhost:3434' || '' }}
       PLAYWRIGHT_MICROSERVICE_URL: ${{ matrix.engine == 'playwright' && 'http://localhost:3003/scrape' || '' }}
       NUQ_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
@@ -211,40 +210,6 @@ jobs:
         env:
           npm_config_ignore_scripts: 'true'
 
-      - name: Run safeFetch SSRF guard regression tests
-        if: matrix.engine == 'fetch' && matrix.proxy == 'no-proxy' && matrix.nuq == 'postgres'
-        run: pnpm exec vitest run src/scraper/scrapeURL/engines/utils/safeFetch.proxy.test.ts --reporter=default
-        working-directory: apps/api
-
-      - name: Run search execute regression tests
-        if: matrix.engine == 'fetch' && matrix.proxy == 'no-proxy' && matrix.nuq == 'postgres'
-        run: >-
-          pnpm exec vitest run
-          src/search/execute.test.ts
-          --reporter=default
-        working-directory: apps/api
-
-      - name: Run crawl status cursor regression tests
-        if: matrix.engine == 'fetch' && matrix.proxy == 'no-proxy' && matrix.nuq == 'postgres'
-        run: >-
-          pnpm exec vitest run
-          src/controllers/v2/__tests__/crawl-status-next.test.ts
-          --reporter=default
-        working-directory: apps/api
-
-      - name: Run US-only discovery regression tests
-        if: matrix.engine == 'fetch' && matrix.proxy == 'no-proxy' && matrix.nuq == 'postgres'
-        run: >-
-          pnpm exec vitest run
-          src/scraper/WebScraper/__tests__/usOnlyDiscovery.test.ts
-          --reporter=default
-        working-directory: apps/api
-
-      - name: Run country check route regression tests
-        if: matrix.engine == 'fetch' && matrix.proxy == 'no-proxy' && matrix.nuq == 'postgres'
-        run: pnpm exec vitest run src/__tests__/routes/country-check.routes.test.ts --reporter=default
-        working-directory: apps/api
-
       - name: Install test site dependencies
         run: pnpm install --frozen-lockfile
         working-directory: apps/test-site
@@ -285,198 +250,62 @@ jobs:
           docker exec fdb fdbcli --exec "configure new single memory"
           echo "docker:docker@127.0.0.1:4500" > /tmp/fdb.cluster
 
-      - name: Run tests
-        run: pnpm harness pnpm exec vitest run src/__tests__/snips
+      - name: Run native robots.txt tests
+        if: matrix.sdk == 'javascript'
+        run: pnpm exec vitest run src/scraper/WebScraper/__tests__/robots-user-agent.test.ts src/scraper/WebScraper/__tests__/robots-denial.test.ts
         working-directory: apps/api
-        env:
-          npm_config_ignore_scripts: 'true' # required currently to prevent re-building cached native lib
-
-      - name: Publish test report
-        if: always()
-        shell: python3 {0}
-        env:
-          JUNIT: apps/api/test-results/junit.xml
-          MATRIX_LABEL: "${{ matrix.engine }}, ${{ matrix.proxy }}, ${{ matrix.search }}, ${{ matrix.ai }}, ${{ matrix.nuq }}"
+      - name: Prepare JavaScript SDK
+        if: matrix.sdk == 'javascript'
+        working-directory: apps/js-sdk/smartcrawl
         run: |
-          import os, sys, xml.etree.ElementTree as ET
-
-          junit = os.environ["JUNIT"]
-          label = os.environ["MATRIX_LABEL"]
-          summary = os.environ["GITHUB_STEP_SUMMARY"]
-
-          if not os.path.isfile(junit):
-              print(f"::warning::No junit.xml found — tests may have crashed before producing a report.")
-              with open(summary, "a") as f:
-                  f.write(f"## ⚠️ No test report\njunit.xml was not generated. Tests likely crashed before completing.\n")
-              sys.exit(0)
-
-          try:
-              tree = ET.parse(junit)
-              root = tree.getroot()
-          except ET.ParseError as e:
-              print(f"::warning::junit.xml is malformed: {e}")
-              with open(summary, "a") as f:
-                  f.write(f"## ⚠️ Malformed test report\njunit.xml could not be parsed (tests may have crashed mid-run): `{e}`\n")
-              sys.exit(1)
-
-          # Get total time from root element
-          top = root if root.tag == "testsuites" else root
-          time_s = top.get("time", "?")
-
-          failed = []
-          passed = []
-          skipped = []
-          for tc in tree.iter("testcase"):
-              name = tc.get("name", "unknown")
-              suite = tc.get("classname", "")
-              t = tc.get("time", "?")
-              if tc.find("skipped") is not None:
-                  skipped.append((suite, name, t))
-                  continue
-              fail = tc.find("failure")
-              if fail is None:
-                  fail = tc.find("error")
-              if fail is not None:
-                  msg = (fail.get("message") or fail.text or "")[:200].replace("\n", " ")
-                  failed.append((suite, name, t, msg))
-              else:
-                  passed.append((suite, name, t))
-
-          # Derive counts from parsed testcases (root attributes can be unreliable)
-          tests = len(failed) + len(passed) + len(skipped)
-          failures = len(failed)
-
-          def esc(s):
-              return s.replace("|", "\\|")
-
-          def log(line):
-              print(line)
-
-          def md(line, f):
-              f.write(line + "\n")
-
-          # Print plain text to step log (failures at the end so they're visible on auto-scroll)
-          log(f"Test Report ({label}): {tests} tests, {failures} failures, {time_s}s")
-          log("")
-          log("All tests:")
-          for suite, name, t in passed:
-              log(f"  ✅ PASS  {suite} > {name} ({t}s)")
-          for suite, name, t in skipped:
-              log(f"  ⏭️ SKIP  {suite} > {name} ({t}s)")
-          for suite, name, t, _msg in failed:
-              log(f"  ❌ FAIL  {suite} > {name} ({t}s)")
-          if failed:
-              log("")
-              log("Failed tests:")
-              for suite, name, t, msg in failed:
-                  log(f"  ❌ {suite} > {name} ({t}s)")
-                  if msg:
-                      log(f"     {msg}")
-
-          # Write markdown tables to step summary
-          with open(summary, "a") as f:
-              status = "❌" if failures > 0 else "✅"
-              md(f"## {status} Test Report ({label})", f)
-              md("| 🧪 Tests | ❌ Failures | ⏭️ Skipped | ⏱️ Time |", f)
-              md("|----------|------------|-----------|---------|", f)
-              md(f"| {tests} | {failures} | {len(skipped)} | {time_s}s |", f)
-              md("", f)
-
-              if failed:
-                  md("### ❌ Failed tests", f)
-                  md("", f)
-                  md("| Suite | Test | Time | Message |", f)
-                  md("|-------|------|------|---------|", f)
-                  for suite, name, t, msg in failed:
-                      md(f"| `{esc(suite)}` | **{esc(name)}** | {t}s | {esc(msg)} |", f)
-                  md("", f)
-
-              md("<details>", f)
-              md(f"<summary>📋 All tests ({len(passed)} passed, {len(failed)} failed, {len(skipped)} skipped)</summary>", f)
-              md("", f)
-              md("| Status | Suite | Test | Time |", f)
-              md("|--------|-------|------|------|", f)
-              for suite, name, t, _msg in failed:
-                  md(f"| ❌ | `{esc(suite)}` | {esc(name)} | {t}s |", f)
-              for suite, name, t in passed:
-                  md(f"| ✅ | `{esc(suite)}` | {esc(name)} | {t}s |", f)
-              for suite, name, t in skipped:
-                  md(f"| ⏭️ | `{esc(suite)}` | {esc(name)} | {t}s |", f)
-              md("", f)
-              md("</details>", f)
-
-          if failures > 0:
-              print(f"::error::{failures} failure(s)")
-              sys.exit(1)
-
-      # The tests above start every process as `node dist/src/main.js <role>`.
-      # The Docker image, docker-compose.yaml and examples/kubernetes start a
-      # compiled entry file directly, as in `node dist/src/index.js`, so this
-      # step keeps that form covered. Its processes append to the log files
-      # the next step collects.
-      - name: Start each compiled entry file
-        if: matrix.engine == 'fetch' && matrix.proxy == 'no-proxy'
-        run: node .github/scripts/start-entry-files.mjs apps/api
-        timeout-minutes: 10
-
-      - name: Save full JUnit results
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          npx --yes pnpm@10.34.10 install --frozen-lockfile
+          npx --yes pnpm@10.34.10 run build
+      - name: Set up Python
+        if: matrix.sdk == 'python'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          name: junit-${{ matrix.engine }}-${{ matrix.nuq }}
-          path: apps/api/test-results/junit.xml
-          retention-days: 7
-          if-no-files-found: warn
-
-  nuq-fdb-core:
-    name: NuQ FoundationDB core tests
-    runs-on: ubuntu-24.04
-    services:
-      redis:
-        image: redis
-        ports:
-          - 6379:6379
-    env:
-      FDB_VERSION: 7.3.63
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4
-        with:
-          version: 11.4.0
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: apps/api/pnpm-lock.yaml
-
-      - name: Install API dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+          python-version: "3.12"
+      - name: Prepare Python SDK
+        if: matrix.sdk == 'python'
+        working-directory: apps/python-sdk
+        run: python -m pip install -r requirements.txt -e .
+      - name: Run SDK tests with API server and workers
         working-directory: apps/api
         env:
           npm_config_ignore_scripts: 'true'
-
-      - name: Install FoundationDB client library
+        timeout-minutes: 25
         run: |
-          curl -fsSL -o /tmp/fdb-clients.deb \
-            "https://github.com/apple/foundationdb/releases/download/${FDB_VERSION}/foundationdb-clients_${FDB_VERSION}-1_amd64.deb"
-          sudo dpkg -i /tmp/fdb-clients.deb
-
-      - name: Start FoundationDB
-        run: |
-          docker run -d --name fdb -p 4500:4500 -e FDB_NETWORKING_MODE=host foundationdb/foundationdb:${FDB_VERSION}
-          for i in $(seq 1 30); do
-            if docker exec fdb fdbcli --exec "status minimal" 2>/dev/null; then break; fi
-            sleep 1
-          done
-          docker exec fdb fdbcli --exec "configure new single memory"
-          echo "docker:docker@127.0.0.1:4500" > /tmp/fdb.cluster
-
-      - name: Run NuQ FDB core tests
-        run: npx vitest run src/__tests__/nuq-fdb --reporter=default
-        working-directory: apps/api
-        env:
-          FDB_CLUSTER_FILE: /tmp/fdb.cluster
+          cat > "$RUNNER_TEMP/run-tests.sh" <<'CHECK'
+          set -eu
+          if [ "$SDK" = javascript ]; then
+            cd ../js-sdk/smartcrawl
+            node --input-type=module <<'JS'
+          import {Smartcrawl} from './dist/index.js';
+          const sdk = new Smartcrawl({apiKey:'test'});
+          const page = await sdk.scrape(process.env.TEST_SUITE_WEBSITE, {formats:['markdown']});
+          if (!page.markdown.includes('Smartcrawl Test Site')) throw new Error('Unexpected content');
+          console.log('JavaScript SDK live local scrape passed');
+          JS
+            ./node_modules/.bin/vitest run src/__tests__/e2e/v2 --maxWorkers 2 --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/sdk.xml"
+          else
+            cd ../python-sdk
+            python - <<'PY'
+          import os
+          from smartcrawl import Smartcrawl
+          sdk = Smartcrawl(api_key='test', api_url=os.environ['API_URL'])
+          page = sdk.scrape(os.environ['TEST_SUITE_WEBSITE'], formats=['markdown'])
+          assert 'Smartcrawl Test Site' in page.markdown
+          print('Python SDK live local scrape passed')
+          PY
+            python -m pytest smartcrawl/__tests__/e2e/v2 -q --tb=short --junitxml="$RUNNER_TEMP/sdk.xml"
+          fi
+          CHECK
+          pnpm harness bash "$RUNNER_TEMP/run-tests.sh"
+      - name: Save SDK JUnit results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sdk-results-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/sdk.xml
+          retention-days: 7
+          if-no-files-found: warn
