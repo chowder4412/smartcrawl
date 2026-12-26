@@ -1,0 +1,40 @@
+/*
+ Advanced watcher example using the v2 SmartcrawlClient.
+
+ Run with:
+   node --env-file=.env -r esbuild-register apps/js-sdk/smartcrawl/src/examples/watcher.ts
+ or compile with your bundler, ensuring SMARTCRAWL_API_KEY is set.
+*/
+
+import { SmartcrawlClient } from "./smartcrawl/src/v2/client";
+
+async function main() {
+  const apiKey = process.env.SMARTCRAWL_API_KEY || "fc-YOUR_API_KEY";
+  const client = new SmartcrawlClient({ apiKey });
+
+  // Start a crawl and attach a watcher for real-time updates
+  const start = await client.startCrawl("https://example.com", { limit: 5 });
+  console.log("Started crawl:", start.id);
+
+  const watcher = client.watcher(start.id, { kind: "crawl", pollInterval: 2, timeout: 120 });
+
+  watcher.on("document", (doc) => {
+    console.log("document:", (doc as any).url || (doc as any).metadata?.sourceURL || "<no url>");
+  });
+
+  watcher.on("snapshot", (snap) => {
+    console.log(`status: ${snap.status} (${snap.completed}/${snap.total})`);
+  });
+
+  watcher.on("done", (finalState) => {
+    console.log("done:", finalState.status, "docs:", finalState.data?.length ?? 0);
+  });
+
+  await watcher.start();
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
+
