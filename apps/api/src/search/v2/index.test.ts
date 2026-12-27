@@ -89,9 +89,9 @@ describe("domain filters on the SearXNG and DuckDuckGo results", () => {
   it("keeps only results on an included domain or its subdomains", async () => {
     mocks.searxngSearch.mockResolvedValue({
       web: [
-        result("https://github.com/chowder4412/smartcrawl"),
+        result("https://www.smartcrawl.example/pricing"),
         result("http:///go/v1/AbC123"),
-        result("https://github.com/chowder4412/smartcrawl/"),
+        result("https://smartcrawl.example/"),
         result("https://notsmartcrawl.example/"),
         result("https://example.com/smartcrawl.example"),
       ],
@@ -104,17 +104,39 @@ describe("domain filters on the SearXNG and DuckDuckGo results", () => {
     });
 
     expect(res.web?.map(r => r.url)).toEqual([
-      "https://github.com/chowder4412/smartcrawl",
-      "https://github.com/chowder4412/smartcrawl/",
+      "https://www.smartcrawl.example/pricing",
+      "https://smartcrawl.example/",
     ]);
     expect(mocks.ddgSearch).not.toHaveBeenCalled();
+  });
+
+  it("honors both an included domain and an excluded subdomain", async () => {
+    mocks.searxngSearch.mockResolvedValue({
+      web: [
+        result("https://docs.smartcrawl.example/api"),
+        result("https://unrelated.example/"),
+        result("https://www.smartcrawl.example/"),
+        result("https://en.docs.smartcrawl.example/"),
+        result("https://smartcrawl.example/"),
+      ],
+    });
+    const res = await search({
+      query: "smartcrawl",
+      logger,
+      includeDomains: ["smartcrawl.example"],
+      excludeDomains: ["docs.smartcrawl.example"],
+    });
+    expect(res.web?.map(r => r.url)).toEqual([
+      "https://www.smartcrawl.example/",
+      "https://smartcrawl.example/",
+    ]);
   });
 
   it("drops results on an excluded domain or its subdomains", async () => {
     mocks.searxngSearch.mockResolvedValue({
       web: [
         result("https://docs.example.com/a"),
-        result("https://github.com/chowder4412/smartcrawl/"),
+        result("https://smartcrawl.example/"),
         result("https://example.com/b"),
       ],
     });
@@ -125,7 +147,7 @@ describe("domain filters on the SearXNG and DuckDuckGo results", () => {
       excludeDomains: ["example.com"],
     });
 
-    expect(res.web?.map(r => r.url)).toEqual(["https://github.com/chowder4412/smartcrawl/"]);
+    expect(res.web?.map(r => r.url)).toEqual(["https://smartcrawl.example/"]);
   });
 
   it("falls back to DuckDuckGo when no SearXNG result is on an included domain", async () => {
@@ -133,7 +155,10 @@ describe("domain filters on the SearXNG and DuckDuckGo results", () => {
       web: [result("https://example.com/")],
     });
     mocks.ddgSearch.mockResolvedValue({
-      web: [result("https://example.org/"), result("https://github.com/chowder4412/smartcrawl/")],
+      web: [
+        result("https://example.org/"),
+        result("https://smartcrawl.example/"),
+      ],
     });
 
     const res = await search({
@@ -142,13 +167,13 @@ describe("domain filters on the SearXNG and DuckDuckGo results", () => {
       includeDomains: ["smartcrawl.example"],
     });
 
-    expect(res.web?.map(r => r.url)).toEqual(["https://github.com/chowder4412/smartcrawl/"]);
+    expect(res.web?.map(r => r.url)).toEqual(["https://smartcrawl.example/"]);
   });
 
   it("passes every result through when no domain filter is set", async () => {
     const web = [
       result("https://example.com/"),
-      result("https://github.com/chowder4412/smartcrawl/"),
+      result("https://smartcrawl.example/"),
     ];
     mocks.searxngSearch.mockResolvedValue({ web });
 

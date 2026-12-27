@@ -1,4 +1,5 @@
 import type { Response } from "express";
+import { rememberJob } from "./local-activity";
 
 import type {
   DefaultRequestParams,
@@ -497,6 +498,7 @@ async function searchControllerInner(
       responsePayload,
       scrapedDocuments,
     );
+    await rememberJob(req.auth.team_id, "search", jobId, zeroDataRetention);
     return res.status(200).json(payload);
   } catch (error: unknown) {
     await settleBilling({ ok: false });

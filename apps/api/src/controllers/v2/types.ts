@@ -697,7 +697,19 @@ const markdownFormatWithOptions = z.strictObject({
 
 type MarkdownFormatWithOptions = z.output<typeof markdownFormatWithOptions>;
 
+const trackingFormat = z.strictObject({
+  type: z.literal("changeTracking"),
+  tag: z.string().max(256).optional(),
+  modes: z
+    .array(z.enum(["git-diff", "json"]))
+    .max(2)
+    .prefault([]),
+  prompt: jsonFormatWithOptions.shape.prompt,
+  schema: jsonFormatWithOptions.shape.schema,
+});
+
 export type FormatObject =
+  | z.output<typeof trackingFormat>
   | MarkdownFormatWithOptions
   | { type: "html" }
   | { type: "rawHtml" }
@@ -844,6 +856,8 @@ const waitForSchema = z
 const includeFramesSchema = z.union([z.literal("auto"), z.boolean()]);
 
 const scrapeOptionFields = z.strictObject({
+  maxAge: z.int().nonnegative().optional(),
+  storeInCache: z.boolean().optional(),
   formats: z
     .preprocess(
       (val: unknown) => {
@@ -869,6 +883,7 @@ const scrapeOptionFields = z.strictObject({
           z.strictObject({ type: z.literal("phoneNumbers") }),
           z.strictObject({ type: z.literal("summary") }),
           jsonFormatWithOptions,
+          trackingFormat,
           screenshotFormatWithOptions,
           attributesFormatWithOptions,
           parseFormatWithOptions,
@@ -939,19 +954,44 @@ const scrapeOptionFields = z.strictObject({
   checkPromptInjection: z.boolean().prefault(false),
 });
 
-export const baseScrapeOptions = scrapeOptionFields.refine(
-  options =>
-    !(
-      options.checkPromptInjection &&
-      options.formats.length > 0 &&
-      options.formats.every(f => f.type === "rawBase64")
-    ),
-  {
-    message:
-      "checkPromptInjection scans page markdown and cannot be used when rawBase64 is the only format.",
-    path: ["checkPromptInjection"],
-  },
-);
+function canTrack(options: {
+  formats: ReadonlyArray<{ type: string }>;
+  headers?: Record<string, string>;
+  actions?: unknown[];
+  zeroDataRetention?: boolean;
+}) {
+  const tracking = options.formats.filter(f => f.type === "changeTracking");
+  return (
+    tracking.length === 0 ||
+    (tracking.length === 1 &&
+      options.formats.some(f => f.type === "markdown") &&
+      !options.zeroDataRetention &&
+      !options.actions?.length &&
+      !Object.keys(options.headers ?? {}).length)
+  );
+}
+
+const trackingError = {
+  message:
+    "Change tracking requires markdown and retained snapshots without custom headers or actions.",
+  path: ["formats"],
+};
+
+export const baseScrapeOptions = scrapeOptionFields
+  .refine(canTrack, trackingError)
+  .refine(
+    options =>
+      !(
+        options.checkPromptInjection &&
+        options.formats.length > 0 &&
+        options.formats.every(f => f.type === "rawBase64")
+      ),
+    {
+      message:
+        "checkPromptInjection scans page markdown and cannot be used when rawBase64 is the only format.",
+      path: ["checkPromptInjection"],
+    },
+  );
 
 type ScrapeOptionsBase = z.infer<typeof baseScrapeOptions>;
 
@@ -1017,6 +1057,20 @@ export function liftCheckPromptInjection<
 
 const extractTransformRequired = <T extends ScrapeOptionsBase>(obj: T): T => {
   let result = liftCheckPromptInjection(applyScrapeOptionsDefaults(obj));
+  const tracker = obj.formats.find(f => f.type === "changeTracking");
+  if (
+    tracker?.modes.includes("json") &&
+    (tracker.schema || tracker.prompt) &&
+    !obj.formats.some(f => f.type === "json")
+  ) {
+    result = {
+      ...result,
+      formats: [
+        ...obj.formats,
+        { type: "json", schema: tracker.schema, prompt: tracker.prompt },
+      ],
+    };
+  }
   if (
     obj.formats.some(x => typeof x === "object" && x.type === "json") &&
     obj.timeout === 30_000
@@ -1438,6 +1492,14 @@ export interface Document {
   emails?: Array<string>;
   phoneNumbers?: Array<string>;
   screenshot?: string;
+  changeTracking?: {
+    previousScrapeAt: string | null;
+    changeStatus: "new" | "changed" | "same";
+    contentHash: string;
+    visibility: "visible" | "hidden";
+    diff?: string | null;
+    json?: Record<string, unknown>;
+  };
   extract?: StrictJsonValue;
   json?: StrictJsonValue;
   parsed?: ParsedResult;
@@ -2270,6 +2332,7 @@ const coreScrapeFormatSchemas = {
   phoneNumbers: z.strictObject({ type: z.literal("phoneNumbers") }),
   summary: z.strictObject({ type: z.literal("summary") }),
   json: jsonFormatWithOptions,
+  changeTracking: trackingFormat,
   screenshot: screenshotFormatWithOptions,
   attributes: attributesFormatWithOptions,
   parse: parseFormatWithOptions,

@@ -39,12 +39,19 @@ import { v7 as uuidv7 } from "uuid";
 import { cacheableLookup } from "./scraper/scrapeURL/lib/cacheableLookup";
 import { v2Router } from "./routes/v2";
 import { nuqShutdown } from "./services/worker/nuq";
-import { service } from "./service";
+import { sendRefusal, service } from "./service";
+import {
+  limitFileTransfers,
+  validateSignedPut,
+  parseLocalUploadStorageGuard,
+  parseLocalUploadController,
+} from "./controllers/v2/parse-upload";
 import { installedService, runProcessStop } from "./service/service";
 import { initializeApiStartupDependencies } from "./lib/api-startup";
 import responseTime from "response-time";
 import { notFoundHandler } from "./lib/not-found";
 import { startRole } from "./main";
+import { startJobs, stopJobs } from "./controllers/v2/platform/jobs";
 
 declare global {
   var isProduction: boolean | undefined;
@@ -67,17 +74,15 @@ const payloadTooLargeErrorSchema = z.object({
 const numCPUs = config.ENV === "local" ? 2 : os.cpus().length;
 logger.info(`Number of CPUs: ${numCPUs} available`);
 
-logger.info("Network info dump", {
-  networkInterfaces: os.networkInterfaces(),
-});
-
 // Install cacheable lookup for all other requests
 cacheableLookup.install(http.globalAgent);
 cacheableLookup.install(https.globalAgent);
 
 // Initialize Express with WebSocket support
 const expressApp = express();
-const ws = expressWs(expressApp);
+const ws = expressWs(expressApp, undefined, {
+  wsOptions: { maxPayload: 64 * 1024, perMessageDeflate: false },
+});
 const app = ws.app;
 
 global.isProduction = config.IS_PRODUCTION;
@@ -103,12 +108,48 @@ const contributedAdminInternalRouter = express.Router();
 let contributedRoutesMounted = false;
 
 app.use(responseTime());
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
+if (config.SMARTCRAWL_API_KEYS_FILE) {
+  // Presigned uploads are the only non-bearer v2 operation. Dispatch them
+  // here so a bad signature cannot trigger the 50 MiB parser.
+  app.put(
+    "/v2/parse/upload/:uploadId",
+    parseLocalUploadStorageGuard,
+    validateSignedPut,
+    limitFileTransfers,
+    express.raw({ type: "*/*", limit: "50mb", inflate: false }),
+    parseLocalUploadController,
+  );
+  app.use("/v2", async (req, res, next) => {
+    // express-ws calls the socket controller with a synthetic response.
+    // That controller authenticates the socket before any job lookup.
+    if ("ws" in req) {
+      return next();
+    }
+    const access = await service.modules.auth.authenticate(req, {
+      kind: "http",
+    });
+    if (!access.ok) {
+      return sendRefusal(res, access.refusal);
+    }
+    next();
+  });
+}
+
 app.use(contributedRootRawRouter);
 
 app.use(bodyParser.urlencoded({ extended: true, verify: captureRawBody }));
 app.use(bodyParser.json({ limit: "10mb", verify: captureRawBody }));
 
-app.use(cors()); // Add this line to enable CORS
+if (!config.SMARTCRAWL_API_KEYS_FILE) {
+  app.use(cors());
+}
 
 app.disable("x-powered-by");
 
@@ -255,8 +296,13 @@ async function startServer(port = DEFAULT_PORT) {
       throw error;
     }
 
+    startJobs();
     logger.info(`Worker ${process.pid} listening on port ${port}`);
   });
+
+  server.headersTimeout = 15_000;
+  server.requestTimeout = 90_000;
+  server.maxRequestsPerSocket = 1000;
 
   for (const provider of service.searchProviders.all()) {
     logger.info("Search provider registered", {
@@ -273,8 +319,14 @@ async function startServer(port = DEFAULT_PORT) {
       ? startAdminInternalServer(config.ADMIN_INTERNAL_PORT)
       : undefined;
 
+  let stopping = false;
   const shutdown = async () => {
-    logger.info("SIGTERM signal received: closing HTTP server");
+    if (stopping) {
+      return;
+    }
+    stopping = true;
+    app.locals.draining = true;
+    logger.info("Termination signal received: draining HTTP server");
     if (config.IS_KUBERNETES) {
       // Account for GCE load balancer drain timeout
       logger.info("Waiting 60s for GCE load balancer drain timeout");
@@ -282,6 +334,10 @@ async function startServer(port = DEFAULT_PORT) {
         setTimeout(resolve, 60_000);
       });
     }
+    for (const client of ws.getWss().clients) {
+      client.close(1001, "Server shutdown");
+    }
+    await stopJobs();
     const adminInternalClosed = new Promise<void>(resolve => {
       if (adminInternalServer) {
         adminInternalServer.close(() => {
@@ -363,6 +419,12 @@ app.use(
         success: false,
         code: "BAD_REQUEST_INVALID_JSON",
         error: "Bad request, malformed JSON",
+      });
+    }
+    if (err instanceof Error && "status" in err && err.status === 415) {
+      return res.status(415).json({
+        success: false,
+        error: "Unsupported media type or content encoding",
       });
     }
     if (payloadTooLargeErrorSchema.safeParse(err).success) {

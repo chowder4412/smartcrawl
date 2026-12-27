@@ -5,4 +5,7 @@
 native/index.js
 native/index.d.ts
 .env
+.env.*
+*.log
+test-results/
 *.csv

@@ -365,6 +365,60 @@ export async function parseUploadUrlController(
   );
 }
 
+// Bound memory used while reading files separately from the retained byte
+// budget in the local driver. Release on both completed and aborted requests.
+let activeTransfers = 0;
+export function limitFileTransfers(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  if (activeTransfers >= 4) {
+    res.setHeader("Retry-After", "2");
+    return res.status(503).json({
+      success: false,
+      code: "UPLOAD_BUSY",
+      error: "File processing is busy.",
+    });
+  }
+  activeTransfers++;
+  const release = () => {
+    res.off("close", release);
+    res.off("finish", release);
+    activeTransfers--;
+  };
+  res.once("finish", release);
+  res.once("close", release);
+  next();
+}
+
+// The local upload URL is a short-lived, signed capability. Check it before
+// accepting the raw body, including when the client sends a JSON content type.
+export function validateSignedPut(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const ref =
+      typeof req.query.uploadRef === "string" ? req.query.uploadRef : "";
+    const payload = verifyUploadRef(ref);
+    if (
+      payload.uploadId === req.params.uploadId &&
+      payload.driver === service.modules.uploads.driver().name
+    ) {
+      return next();
+    }
+  } catch {
+    // Do not echo the reference, signature, or validation details.
+  }
+  return res.status(400).json({
+    success: false,
+    code: "BAD_REQUEST",
+    error: "Invalid or expired upload reference",
+  });
+}
+
 export async function parseLocalUploadController(req: Request, res: Response) {
   const driver = service.modules.uploads.driver();
   if (!driver.receiveUpload) {

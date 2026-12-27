@@ -42,6 +42,17 @@ describe("SearchData .data helpful error", () => {
     expect(() => (result as any).data).toThrow(/\.web.*\.news/);
   });
 
+  it("keeps requested empty groups when the search provider omits them", async () => {
+    fakeHttp.post.mockResolvedValue({
+      status: 200,
+      data: { success: true, data: { web: [{ title: "Test", url: "https://example.com" }] } },
+    });
+    const result = await search(fakeHttp, { query: "test", sources: ["web", "news"] });
+    expect(result.web).toHaveLength(1);
+    expect(result.news).toEqual([]);
+    expect(result.images).toBeUndefined();
+  });
+
   it("throws with generic message when empty", async () => {
     fakeHttp.post.mockResolvedValue({
       status: 200,

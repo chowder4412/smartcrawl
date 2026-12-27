@@ -19,7 +19,8 @@ RUN pnpm exec playwright install chromium --with-deps
 
 RUN pnpm run build
 
-RUN chown -R node:node /usr/src/app \
+RUN mkdir -p /usr/src/app/profiles \
+  && chown -R node:node /usr/src/app \
   && chmod -R a+rX /usr/local/share/playwright
 
 ARG PORT

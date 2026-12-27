@@ -41,6 +41,7 @@ export interface Formats {
   phoneNumbers: BuiltInFormat<"phoneNumbers">;
   summary: BuiltInFormat<"summary">;
   json: BuiltInFormat<"json">;
+  changeTracking: BuiltInFormat<"changeTracking">;
   screenshot: BuiltInFormat<"screenshot">;
   attributes: BuiltInFormat<"attributes">;
   parse: BuiltInFormat<"parse">;

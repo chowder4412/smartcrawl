@@ -54,6 +54,11 @@ import {
 } from "./error";
 import { ScrapeRetryTracker } from "./retryTracker";
 import { executeTransformers } from "./transformers";
+import {
+  readCachedPage,
+  writeCachedPage,
+  trackPage,
+} from "./lib/local-history";
 import { LLMRefusalError } from "./transformers/llmExtract";
 import { shouldCheckRobots } from "./shouldCheckRobots";
 import type { MockState } from "./lib/mock";
@@ -817,13 +822,15 @@ async function scrapeURLLoopIterInner(
 ): Promise<EngineScrapeResult> {
   const abort = meta.abort.child(snipeAbort);
   try {
-    const engineResult = await scrapeURLWithEngine(
-      {
-        ...meta,
-        abort,
-      },
-      engine,
-    );
+    const engineResult =
+      (await readCachedPage(meta, engine)) ??
+      (await scrapeURLWithEngine(
+        {
+          ...meta,
+          abort,
+        },
+        engine,
+      ));
     onStatusCode(engineResult.statusCode);
 
     const hasMarkdown = hasFormatOfType(meta.options.formats, "markdown");
@@ -1012,7 +1019,7 @@ async function scrapeURLLoop(meta: Meta): Promise<ScrapeUrlResponse> {
         fallbackList.every(engine => engine.unsupportedFeatures.has("actions"))
       ) {
         throw new ActionsNotSupportedError(
-          "Actions are not supported by any available engines. Actions require Fire Engine (fire-engine) to be enabled.",
+          "Actions are not supported by any available engines. Configure a compatible browser service.",
         );
       }
     }
@@ -1386,7 +1393,10 @@ async function scrapeURLLoop(meta: Meta): Promise<ScrapeUrlResponse> {
     if (engineResult.pdfMetadata?.title) {
       metadata.title = engineResult.pdfMetadata.title;
     }
-    if (enginesAttempted.some(isCacheEngine)) {
+    if (
+      enginesAttempted.some(isCacheEngine) ||
+      (await writeCachedPage(meta, result.engine, engineResult))
+    ) {
       if (engineResult.cacheInfo) {
         metadata.cacheState = "hit";
         metadata.cachedAt = engineResult.cacheInfo.created_at.toISOString();
@@ -1422,6 +1432,16 @@ async function scrapeURLLoop(meta: Meta): Promise<ScrapeUrlResponse> {
     }
 
     document = await executeTransformers(meta, document);
+    if (!engineResult.retentionForbidden) {
+      await trackPage(meta, document);
+    } else if (hasFormatOfType(meta.options.formats, "changeTracking")) {
+      document.warning = [
+        document.warning,
+        "Change tracking skipped because the page prohibits storage.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }
 
     // Set final span attributes
     setSpanAttributes(span, {

@@ -22,6 +22,7 @@ export async function scrapeURLWithPlaywright(
   const checkSelector =
     typeof meta.options.waitFor === "string" ? meta.options.waitFor : undefined;
 
+  const screenshot = meta.options.formats.find(f => f.type === "screenshot");
   const response = await robustFetch({
     url: microserviceUrl,
     headers: {
@@ -31,6 +32,8 @@ export async function scrapeURLWithPlaywright(
       url: meta.rewrittenUrl ?? meta.url,
       wait_after_load: waitAfterLoad,
       check_selector: checkSelector,
+      screenshot,
+      actions: meta.options.actions,
       timeout: meta.abort.scrapeTimeout(),
       headers: withMarkdownNegotiationHeaders(
         meta.options.headers,
@@ -42,6 +45,17 @@ export async function scrapeURLWithPlaywright(
     logger: meta.logger.child("scrapeURLWithPlaywright/robustFetch"),
     schema: z.object({
       content: z.string(),
+      cacheable: z.boolean().optional(),
+      retentionForbidden: z.boolean().optional(),
+      screenshot: z.string().optional(),
+      actions: z
+        .object({
+          screenshots: z.array(z.string()),
+          scrapes: z.array(z.object({ url: z.string(), html: z.string() })),
+          javascriptReturns: z.array(z.never()),
+          pdfs: z.array(z.string()),
+        })
+        .optional(),
       pageStatusCode: z.number(),
       pageError: z.string().optional(),
       contentType: z.string().optional(),
@@ -53,6 +67,14 @@ export async function scrapeURLWithPlaywright(
     abort: meta.abort.asSignal(),
   });
 
+  if (
+    (screenshot && !response.screenshot) ||
+    (meta.options.actions?.length && !response.actions)
+  ) {
+    throw new Error(
+      "The Playwright service did not return the requested browser outputs. Update the service.",
+    );
+  }
   const isDirectMarkdown = isDirectMarkdownContentType(response.contentType);
   if (response.contentType?.includes("application/json")) {
     response.content = await getInnerJson(response.content);
@@ -69,6 +91,10 @@ export async function scrapeURLWithPlaywright(
     // requested URL for older services or a non-http(s) value (about:blank).
     url: landedHttpUrl(response.url) ?? meta.rewrittenUrl ?? meta.url,
     html: response.content,
+    screenshot: response.screenshot,
+    actions: response.actions,
+    cacheable: response.cacheable,
+    retentionForbidden: response.retentionForbidden ?? true,
     markdown: isDirectMarkdown ? response.content : undefined,
     statusCode: response.pageStatusCode,
     error: response.pageError,

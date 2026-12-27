@@ -1,4 +1,6 @@
+import {rememberHandoff} from "./platform/browsers";
 import type { Response } from "express";
+import { rememberJob } from "./local-activity";
 import { z } from "zod";
 
 import { logger as _logger } from "../../lib/logger";
@@ -599,6 +601,7 @@ export async function scrapeController(
         ...doc,
         metadata: {
           ...doc.metadata,
+          scrapeId: jobId,
           concurrencyLimited,
           concurrencyQueueDurationMs: concurrencyLimited
             ? lockTime || 0
@@ -615,6 +618,12 @@ export async function scrapeController(
         },
         [responseDocument],
       );
+      await rememberJob(req.auth.team_id, "scrape", jobId, zeroDataRetention);
+      if (!zeroDataRetention && !zeroDataRetentionTrace) {
+        await rememberHandoff(req.auth.team_id, jobId, req.body.url).catch(() =>
+          logger.warn("Browser handoff unavailable"),
+        );
+      }
       return res.status(200).json(payload);
     },
     {

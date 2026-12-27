@@ -23,6 +23,9 @@ const configSchema = z.object({
   HOST: z.string().default("localhost"),
   PORT: z.coerce.number().default(3002),
   IS_PRODUCTION: z.stringbool().optional(),
+  NODE_ENV: z.string().optional(),
+  SMARTCRAWL_API_KEYS_FILE: emptyStringAsUndefined(z.string().trim().min(1)),
+  SMARTCRAWL_ALLOW_UNAUTHENTICATED: z.stringbool().default(false),
   IS_KUBERNETES: z.stringbool().optional(),
   SMARTCRAWL_APP_HOST: z.string().default("smartcrawl-app-service"),
   SMARTCRAWL_APP_PORT: z.string().default("3002"),
@@ -51,6 +54,7 @@ const configSchema = z.object({
   POSTGRES_DB: z.string().default("postgres"),
   POSTGRES_USER: z.string().default("postgres"),
   POSTGRES_PASSWORD: z.string().default("postgres"),
+  LOCAL_USAGE_METERING: z.stringbool().default(false),
   REDIS_URL: z.string().optional(),
   REDIS_EVICT_URL: z.string().optional(),
   REDIS_RATE_LIMIT_URL: z.string().optional(),
@@ -128,6 +132,10 @@ const configSchema = z.object({
   PROXY_PASSWORD: z.string().optional(),
 
   // External Services
+  SMARTCRAWL_BROWSER_TOKEN: z.string().optional(),
+  SMARTCRAWL_STORAGE_KEY: z.string().optional(),
+  SMARTCRAWL_RISK_FILE: emptyStringAsUndefined(z.string().trim().min(1)),
+  SMARTCRAWL_INDEX_FILE: emptyStringAsUndefined(z.string().trim().min(1)),
   PLAYWRIGHT_MICROSERVICE_URL: z.string().optional(),
   HTML_TO_MARKDOWN_SERVICE_URL: z.string().optional(),
 

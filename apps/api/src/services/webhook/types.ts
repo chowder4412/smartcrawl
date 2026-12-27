@@ -45,7 +45,13 @@ export type WebhookEventDataMap = {
   [WebhookEvent.MONITOR_CHECK_COMPLETED]: MonitorCheckCompletedData;
 };
 
-export type WebhookConfig = z.infer<typeof webhookSchema>;
+export type WebhookConfig = Omit<z.infer<typeof webhookSchema>, "events"> & {
+  events: Array<
+    | z.infer<typeof webhookSchema>["events"][number]
+    | "monitor.page"
+    | "monitor.check.completed"
+  >;
+};
 
 interface WebhookDocument {
   content?: string;

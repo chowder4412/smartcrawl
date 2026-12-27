@@ -1,4 +1,5 @@
 import type { Response } from "express";
+import { rememberJob } from "./local-activity";
 import { v7 as uuidv7 } from "uuid";
 import type {
   BatchScrapeRequest,
@@ -15,7 +16,7 @@ import {
   lockURLs,
   saveCrawl,
 } from "../../lib/crawl-redis";
-import { resolveJobPriority } from "../../lib/limits";
+import { currentLimits, resolveJobPriority } from "../../lib/limits";
 import { addScrapeJobs } from "../../services/queue-jobs";
 import { createWebhookSender, WebhookEvent } from "../../services/webhook";
 import { logger as _logger } from "../../lib/logger";
@@ -209,6 +210,7 @@ export async function batchScrapeController(
       // Rolling-deploy compatibility dual-write alongside the ctx fallback.
       internalOptions.threatProtection = threatProtection;
     }
+    const teamLimit = await currentLimits().concurrency(ctx);
     sc = {
       ctx,
       crawlerOptions: null,
@@ -216,7 +218,10 @@ export async function batchScrapeController(
       internalOptions,
       team_id: req.auth.team_id,
       createdAt: Date.now(),
-      maxConcurrency: req.body.maxConcurrency,
+      maxConcurrency:
+        teamLimit === null
+          ? req.body.maxConcurrency
+          : Math.min(req.body.maxConcurrency ?? teamLimit, teamLimit),
       zeroDataRetention,
       v1: true,
       webhook: req.body.webhook,
@@ -387,5 +392,6 @@ export async function batchScrapeController(
     url: `${protocol}://${req.host}/v2/batch/scrape/${id}`,
     invalidURLs,
   });
+  await rememberJob(req.auth.team_id, "batch_scrape", id, zeroDataRetention);
   return res.status(200).json(payload);
 }

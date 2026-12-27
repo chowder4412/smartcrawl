@@ -17,6 +17,7 @@ import {
 import { fetchAllPages } from "../utils/pagination";
 
 type ApiResponse<T> = {
+  next?: string | null;
   success: boolean;
   data?: T;
   id?: string;

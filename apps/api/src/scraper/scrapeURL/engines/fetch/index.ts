@@ -479,6 +479,18 @@ export async function scrapeURLWithFetch(
 
   return {
     url: response.url,
+    retentionForbidden: response.headers.some(
+      ([name, value]) =>
+        name.toLowerCase() === "set-cookie" ||
+        (name.toLowerCase() === "cache-control" &&
+          /private|no-store/i.test(value)),
+    ),
+    cacheable: !response.headers.some(
+      ([name, value]) =>
+        name.toLowerCase() === "set-cookie" ||
+        (name.toLowerCase() === "cache-control" &&
+          /private|no-store|no-cache/i.test(value)),
+    ),
     html: rawBase64Only ? "" : response.body,
     rawBase64:
       wantsRawBase64 && rawBuffer !== undefined
