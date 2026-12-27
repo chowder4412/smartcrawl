@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
+import { z } from "zod";
 import {
   describeIf,
   TEST_API_URL,
@@ -8,15 +9,18 @@ import {
 } from "../lib";
 import { scrapeTimeout } from "./lib";
 
+const api = request(TEST_API_URL);
+const site = () => TEST_SUITE_WEBSITE + "/?testId=" + randomUUID();
+
+const get = (key: string) =>
+  api.get("/v2/concurrency-check").set("Authorization", "Bearer " + key);
+
 // Run by the isolated keyed harness. These are disposable per-run identities.
 describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
   "Keyed self-hosted server",
   () => {
     const owner = "Bearer " + process.env.TEST_API_KEY;
     const other = "Bearer " + process.env.TEST_OTHER_KEY;
-    const api = request(TEST_API_URL);
-    const site = () => TEST_SUITE_WEBSITE + "/?testId=" + randomUUID();
-
     it("exposes liveness and dependency readiness without credentials", async () => {
       for (const check of ["liveness", "readiness"]) {
         const res = await api.get("/health/" + check);
@@ -28,7 +32,12 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
     it(
       "denies missing, unknown and malformed credentials before parsing",
       async () => {
-        for (const key of ["", "Token bogus", "Bearer unknown"]) {
+        for (const key of [
+          "",
+          "Token bogus",
+          "Bearer unknown",
+          "Bearer sc-" + randomUUID(),
+        ]) {
           const res = await api
             .post("/v2/scrape")
             .set("Authorization", key)
@@ -51,10 +60,6 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
     it(
       "shares the team window across rotated keys and denies only the exhausted team",
       async () => {
-        const get = (key: string) =>
-          api
-            .get("/v2/concurrency-check")
-            .set("Authorization", "Bearer " + key);
         const responses = await Promise.all(
           Array.from({ length: 8 }, (_, i) =>
             get(
@@ -67,8 +72,9 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
         expect(responses.filter(r => r.statusCode === 200)).toHaveLength(3);
         const blocked = responses.filter(r => r.statusCode === 429);
         expect(blocked).toHaveLength(5);
-        for (const r of blocked)
+        for (const r of blocked) {
           expect(Number(r.headers["retry-after"])).toBeGreaterThan(0);
+        }
         const res = await get(process.env.TEST_API_KEY!);
         expect(res.statusCode).toBe(200);
         expect(res.body.maxConcurrency).toBe(2);
@@ -86,20 +92,24 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
           api
             .post("/v2/scrape")
             .set("Authorization", key)
-            .send({ url, maxAge: 60000, storeInCache: true });
+            .send({ url, maxAge: 60_000, storeInCache: true });
         const page = await scrape(owner);
         expect(page.statusCode).toBe(200);
         expect(page.body.data.markdown).toContain("Smartcrawl");
         const id = page.body.data.metadata.scrapeId;
         expect(id).toBeTruthy();
         const activity = async (key: string) =>
-          (
-            await api
-              .get("/v2/team/activity")
-              .set("Authorization", key)
-              .set("X-Team-Id", process.env.TEST_TEAM_ID!)
-              .expect(200)
-          ).body.data;
+          z
+            .array(z.object({ id: z.string() }))
+            .parse(
+              (
+                await api
+                  .get("/v2/team/activity")
+                  .set("Authorization", key)
+                  .set("X-Team-Id", process.env.TEST_TEAM_ID!)
+                  .expect(200)
+              ).body.data,
+            );
         expect(await activity(owner)).toContainEqual(
           expect.objectContaining({ id }),
         );
@@ -149,6 +159,31 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
     );
 
     it(
+      "bounds multipart metadata and rejects unsupported encodings",
+      async () => {
+        const upload = api.post("/v2/parse").set("Authorization", owner);
+        for (let i = 0; i < 70; i++) {
+          upload.field("key" + i, "value");
+        }
+        const result = await upload.attach(
+          "file",
+          Buffer.from("<h1>Test</h1>"),
+          "file.html",
+        );
+        expect(result.statusCode).toBe(400);
+        expect(result.body.error).toContain("Too many fields");
+        await api
+          .post("/v2/scrape")
+          .set("Authorization", owner)
+          .set("Content-Type", "application/json")
+          .set("Content-Encoding", "unknown")
+          .send("{}")
+          .expect(415);
+      },
+      scrapeTimeout,
+    );
+
+    it(
       "accepts a signed upload but refuses a different team's parse",
       async () => {
         const issued = await api
@@ -168,6 +203,11 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
           .set("Content-Type", "application/octet-stream")
           .send("<main>Smartcrawl tenant document</main>")
           .expect(200);
+        await api
+          .put(target.pathname + target.search)
+          .set("Content-Type", "application/octet-stream")
+          .send("replacement")
+          .expect(409);
         await api
           .post("/v2/parse")
           .set("Authorization", other)

@@ -28,12 +28,16 @@ export function parseTeams(raw: string): Registry {
   const byId = new Map<string, Team>();
   const byHash = new Map<string, Team>();
   try {
-    const teams = z.array(teamSchema).min(1).max(10000).parse(JSON.parse(raw));
+    const teams = z.array(teamSchema).min(1).max(10_000).parse(JSON.parse(raw));
     for (const team of teams) {
-      if (byId.has(team.teamId)) throw new Error();
+      if (byId.has(team.teamId)) {
+        throw new Error();
+      }
       byId.set(team.teamId, team);
       for (const hash of team.keyHashes) {
-        if (byHash.has(hash)) throw new Error();
+        if (byHash.has(hash)) {
+          throw new Error();
+        }
         byHash.set(hash, team);
       }
     }
@@ -93,10 +97,11 @@ export function validateDeployment(env: Deployment) {
       env.BULL_AUTH_KEY_PREVIOUS,
       env.PARSE_UPLOAD_REF_SECRET,
     ]) {
-      if (secret && secret.trim().length < 32)
+      if (secret && secret.trim().length < 32) {
         throw new Error(
           "Production secrets must contain at least 32 characters",
         );
+      }
     }
     if (env.PARSE_UPLOAD_REF_SECRET && !env.PARSE_UPLOAD_PUBLIC_BASE_URL) {
       throw new Error(
@@ -146,16 +151,21 @@ export function buildAccess(
   const auth: AuthModule = {
     async authenticate(req) {
       const prior = admitted.get(req);
-      if (prior) return prior;
+      if (prior) {
+        return prior;
+      }
       const token = /^Bearer ([A-Za-z0-9._~-]{32,256})$/i.exec(
         req.headers.authorization ?? "",
       )?.[1];
-      if (!token || (req.headersDistinct?.authorization?.length ?? 1) !== 1)
+      if (!token || (req.headersDistinct?.authorization?.length ?? 1) !== 1) {
         return unauthorized;
+      }
       const digest = createHash("sha256").update(token).digest("hex");
       const team = registry.byHash.get(digest);
-      if (!team) return unauthorized;
-      let window;
+      if (!team) {
+        return unauthorized;
+      }
+      let window: Awaited<ReturnType<Counter>>;
       try {
         window = await counter(team.teamId);
       } catch {
@@ -207,7 +217,7 @@ export function buildAccess(
   };
   const authorize: BillingModule["authorize"] = async input => {
     const team = registry.byId.get(input.caller.teamId);
-    if (!team)
+    if (!team) {
       return {
         ok: false,
         refusal: {
@@ -215,11 +225,13 @@ export function buildAccess(
           body: { success: false, error: "Unknown team" },
         },
       };
+    }
     if (
       input.stage !== "preflight" ||
       !["search", "crawl", "batchScrape", "map"].includes(input.operation)
-    )
+    ) {
       return { ok: true };
+    }
     const body = input.state?.req?.rawRequestBody;
     const supplied = body && typeof body === "object" && "limit" in body;
     const units = input.requestedUnits ?? (supplied ? 0 : 1);
@@ -242,7 +254,7 @@ export function buildAccess(
     return {
       ok: true,
       maxUnits: team.maxPages,
-      ...(units > team.maxPages ? { clampedLimit: team.maxPages } : {}),
+      clampedLimit: units > team.maxPages ? team.maxPages : undefined,
     };
   };
   return { auth, limits, authorize };
@@ -250,7 +262,9 @@ export function buildAccess(
 
 export function deploymentAccess(env: Deployment) {
   validateDeployment(env);
-  if (!env.SMARTCRAWL_API_KEYS_FILE) return undefined;
+  if (!env.SMARTCRAWL_API_KEYS_FILE) {
+    return undefined;
+  }
   return buildAccess(
     parseTeams(readFileSync(env.SMARTCRAWL_API_KEYS_FILE, "utf8")),
   );

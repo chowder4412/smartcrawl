@@ -27,5 +27,6 @@ export async function startRole(role: string): Promise<void> {
 
 if (require.main === module) {
   const [role = ""] = process.argv.splice(2, 1);
+  // oxlint-disable-next-line unicorn/prefer-top-level-await -- The role entry point compiles to CommonJS.
   void startRole(role);
 }

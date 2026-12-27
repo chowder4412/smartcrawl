@@ -16,7 +16,7 @@ function createRedisClient(
 }
 
 export const redisRateLimitClient = createRedisClient(
-  config.REDIS_RATE_LIMIT_URL,
+  config.REDIS_RATE_LIMIT_URL || config.REDIS_URL,
 );
 
 // Listen to 'error' events to the Redis connection
@@ -100,7 +100,8 @@ const deleteKey = async (key: string) => {
 
 export { setValue, getValue, deleteKey };
 
-const redisEvictURL = config.REDIS_EVICT_URL ?? config.REDIS_RATE_LIMIT_URL;
+const redisEvictURL =
+  config.REDIS_EVICT_URL || config.REDIS_RATE_LIMIT_URL || config.REDIS_URL;
 
 // Backstop for a store that accepts connections but stops answering.
 const REDIS_EVICT_COMMAND_TIMEOUT_MS = 5000;

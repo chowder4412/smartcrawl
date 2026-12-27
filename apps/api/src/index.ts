@@ -41,6 +41,7 @@ import { v2Router } from "./routes/v2";
 import { nuqShutdown } from "./services/worker/nuq";
 import { sendRefusal, service } from "./service";
 import {
+  limitFileTransfers,
   validateSignedPut,
   parseLocalUploadStorageGuard,
   parseLocalUploadController,
@@ -120,17 +121,22 @@ if (config.SMARTCRAWL_API_KEYS_FILE) {
     "/v2/parse/upload/:uploadId",
     parseLocalUploadStorageGuard,
     validateSignedPut,
+    limitFileTransfers,
     express.raw({ type: "*/*", limit: "50mb", inflate: false }),
     parseLocalUploadController,
   );
   app.use("/v2", async (req, res, next) => {
     // express-ws calls the socket controller with a synthetic response.
     // That controller authenticates the socket before any job lookup.
-    if ("ws" in req) return next();
+    if ("ws" in req) {
+      return next();
+    }
     const access = await service.modules.auth.authenticate(req, {
       kind: "http",
     });
-    if (!access.ok) return sendRefusal(res, access.refusal);
+    if (!access.ok) {
+      return sendRefusal(res, access.refusal);
+    }
     next();
   });
 }
@@ -140,7 +146,9 @@ app.use(contributedRootRawRouter);
 app.use(bodyParser.urlencoded({ extended: true, verify: captureRawBody }));
 app.use(bodyParser.json({ limit: "10mb", verify: captureRawBody }));
 
-if (!config.SMARTCRAWL_API_KEYS_FILE) app.use(cors());
+if (!config.SMARTCRAWL_API_KEYS_FILE) {
+  app.use(cors());
+}
 
 app.disable("x-powered-by");
 
@@ -311,7 +319,9 @@ async function startServer(port = DEFAULT_PORT) {
 
   let stopping = false;
   const shutdown = async () => {
-    if (stopping) return;
+    if (stopping) {
+      return;
+    }
     stopping = true;
     app.locals.draining = true;
     logger.info("Termination signal received: draining HTTP server");
@@ -322,8 +332,9 @@ async function startServer(port = DEFAULT_PORT) {
         setTimeout(resolve, 60_000);
       });
     }
-    for (const client of ws.getWss().clients)
+    for (const client of ws.getWss().clients) {
       client.close(1001, "Server shutdown");
+    }
     const adminInternalClosed = new Promise<void>(resolve => {
       if (adminInternalServer) {
         adminInternalServer.close(() => {
@@ -405,6 +416,12 @@ app.use(
         success: false,
         code: "BAD_REQUEST_INVALID_JSON",
         error: "Bad request, malformed JSON",
+      });
+    }
+    if (err instanceof Error && "status" in err && err.status === 415) {
+      return res.status(415).json({
+        success: false,
+        error: "Unsupported media type or content encoding",
       });
     }
     if (payloadTooLargeErrorSchema.safeParse(err).success) {

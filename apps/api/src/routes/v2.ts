@@ -10,6 +10,7 @@ import {
   parseMultipartPayloadMiddleware,
 } from "../controllers/v2/parse";
 import {
+  limitFileTransfers,
   parseLocalUploadController,
   parseLocalUploadStorageGuard,
   parseUploadRefPayloadMiddleware,
@@ -59,6 +60,9 @@ expressWs(express()).applyTo(v2Router);
 const parseUpload = multer({
   storage: multer.memoryStorage(),
   limits: {
+    files: 1,
+    fields: 64,
+    fieldSize: 128 * 1024,
     fileSize: 50 * 1024 * 1024, // 50 MB
   },
 });
@@ -177,6 +181,7 @@ v2Router.post(
 v2Router.put(
   "/parse/upload/:uploadId",
   parseLocalUploadStorageGuard,
+  limitFileTransfers,
   express.raw({ type: "*/*", limit: "50mb" }),
   wrap(parseLocalUploadController),
 );
@@ -185,6 +190,7 @@ v2Router.post(
   "/parse",
   authMiddleware(RateLimiterMode.Scrape, { allowKeyless: true }),
   restrictedOptionsCountryCheck,
+  limitFileTransfers,
   parsePayloadMiddleware,
   openRequest("parse", {
     units: 1,

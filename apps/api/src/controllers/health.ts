@@ -16,35 +16,39 @@ let healthy = false;
 async function ready() {
   // At most one probe is running, even when a dependency hangs past the
   // HTTP deadline. Coalesce concurrent callers and cache for one second.
-  if (Date.now() < nextCheck) return healthy;
+  if (Date.now() < nextCheck) {
+    return healthy;
+  }
   if (!probe) {
     const redis = getRedisConnection();
-    probe = Promise.all([
-      redis.status === "ready" && redis.ping().then(reply => reply === "PONG"),
+    let timer: NodeJS.Timeout;
+    const checks = Promise.allSettled([
+      redis.ping().then(reply => reply === "PONG"),
       admissionRedis.ping().then(reply => reply === "PONG"),
       config.NUQ_BACKEND === "fdb" ? nuqFdbHealthCheck() : nuqHealthCheck(),
     ])
-      .then(
-        results => results.every(Boolean),
-        () => false,
+      .then(results =>
+        results.every(result => result.status === "fulfilled" && result.value),
       )
       .finally(() => {
+        clearTimeout(timer);
         probe = undefined;
       });
-  }
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    healthy = await Promise.race([
-      probe,
+
+    // Keep the settled deadline promise until checks finish. Repeated health
+    // requests during a hang must not add another timer or database query.
+    probe = Promise.race([
+      checks,
       new Promise<false>(resolve => {
         timer = setTimeout(() => resolve(false), 1800);
       }),
-    ]);
-    nextCheck = Date.now() + 1000;
-    return healthy;
-  } finally {
-    clearTimeout(timer);
+    ]).then(result => {
+      healthy = result;
+      nextCheck = Date.now() + 1000;
+      return result;
+    });
   }
+  return probe;
 }
 
 export async function readinessController(req: Request, res: Response) {

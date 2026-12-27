@@ -97,6 +97,7 @@ export function logsMessages(): MessagesModule {
 }
 
 type LocalUploadRecord = {
+  timer?: NodeJS.Timeout;
   buffer?: Buffer;
   filename: string;
   contentType?: string;
@@ -110,22 +111,47 @@ type LocalUploadRecord = {
  * Multi-instance or restart-durable deployments should supply a shared
  * `UploadsModule` implementation to `createService`.
  */
-export function memoryUploads(): UploadsModule {
+export function memoryUploads({
+  maxBytes = 256 * 1024 * 1024,
+  maxTeamBytes = 128 * 1024 * 1024,
+} = {}): UploadsModule {
   const localUploads = new Map<string, LocalUploadRecord>();
+  const teamBytes = new Map<string, number>();
+  let retainedBytes = 0;
 
-  const cleanupExpired = (now = Date.now()) => {
-    for (const [uploadId, record] of localUploads.entries()) {
-      if (now > record.expiresAt) {
-        localUploads.delete(uploadId);
+  function remove(id: string, record: LocalUploadRecord) {
+    if (localUploads.get(id) !== record) {
+      return;
+    }
+    localUploads.delete(id);
+    clearTimeout(record.timer);
+    if (record.buffer) {
+      retainedBytes -= record.buffer.length;
+      const remaining =
+        (teamBytes.get(record.teamId) ?? 0) - record.buffer.length;
+      if (remaining > 0) {
+        teamBytes.set(record.teamId, remaining);
+      } else {
+        teamBytes.delete(record.teamId);
       }
     }
-  };
+  }
+
+  function lookup(id: string, teamId: string) {
+    const record = localUploads.get(id);
+    if (!record || record.teamId !== teamId) {
+      return;
+    }
+    if (Date.now() < record.expiresAt) {
+      return record;
+    }
+    remove(id, record);
+  }
 
   const driver: UploadDriver = {
     name: "local",
 
     async prepareUpload(input) {
-      cleanupExpired();
       const baseUrl = input.publicBaseUrl.replace(/\/$/, "");
       return {
         ok: true,
@@ -137,21 +163,29 @@ export function memoryUploads(): UploadsModule {
           },
         },
         commit() {
-          localUploads.set(input.uploadId, {
+          const record: LocalUploadRecord = {
             filename: input.filename,
             contentType: input.contentType,
             teamId: input.teamId,
             expiresAt: input.expiresAt,
             maxBytes: input.maxBytes,
-          });
+          };
+          if (localUploads.has(input.uploadId)) {
+            throw new Error("Duplicate upload");
+          }
+          localUploads.set(input.uploadId, record);
+          record.timer = setTimeout(
+            () => remove(input.uploadId, record),
+            Math.max(0, input.expiresAt - Date.now()),
+          );
+          record.timer.unref();
         },
       };
     },
 
     async receiveUpload(input) {
-      cleanupExpired();
-      const record = localUploads.get(input.uploadId);
-      if (!record || record.teamId !== input.teamId) {
+      const record = lookup(input.uploadId, input.teamId);
+      if (!record) {
         return {
           ok: false,
           status: 404,
@@ -167,14 +201,33 @@ export function memoryUploads(): UploadsModule {
           error: "Uploaded file exceeds maximum size of 50MB.",
         };
       }
+      if (record.buffer) {
+        return {
+          ok: false,
+          status: 409,
+          code: "UPLOAD_ALREADY_STORED",
+          error: "File already uploaded.",
+        };
+      }
+      const size = input.body.length;
+      const teamTotal = (teamBytes.get(input.teamId) ?? 0) + size;
+      if (teamTotal > maxTeamBytes || retainedBytes + size > maxBytes) {
+        return {
+          ok: false,
+          status: teamTotal > maxTeamBytes ? 429 : 503,
+          code: "UPLOAD_CAPACITY",
+          error: "Upload storage is temporarily full.",
+        };
+      }
       record.buffer = input.body;
+      retainedBytes += size;
+      teamBytes.set(input.teamId, teamTotal);
       return { ok: true };
     },
 
     async read(ref) {
-      cleanupExpired();
-      const record = localUploads.get(ref.uploadId);
-      if (!record || record.teamId !== ref.teamId || !record.buffer) {
+      const record = lookup(ref.uploadId, ref.teamId);
+      if (!record?.buffer) {
         throw new Error(
           "Uploaded file is not available. Upload the file before parsing.",
         );
@@ -186,7 +239,10 @@ export function memoryUploads(): UploadsModule {
     },
 
     async delete(ref) {
-      localUploads.delete(ref.uploadId);
+      const record = lookup(ref.uploadId, ref.teamId);
+      if (record) {
+        remove(ref.uploadId, record);
+      }
     },
   };
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { buildAccess, parseTeams, validateDeployment } from "../access-control";
-import type { Request } from "express";
+import { memoryUploads } from "../../service/defaults";
+import express from "express";
+import request from "supertest";
 
 const teamId = randomUUID();
 const key = "sc-" + randomUUID();
@@ -58,21 +60,73 @@ describe("server access settings", () => {
   it("charges a request once and fails closed if the limiter is unavailable", async () => {
     let calls = 0;
     const access = buildAccess(parseTeams(JSON.stringify(teams)), async () => {
-      if (++calls > 1) throw new Error("Redis offline");
+      if (++calls > 1) {
+        throw new Error("Redis offline");
+      }
       return { count: 1, retryAfter: 60 };
     });
-    const req = { headers: { authorization: "Bearer " + key } } as Request;
-    const route = { kind: "scrape" };
-    for (let i = 0; i < 2; i++)
-      expect(await access.auth.authenticate(req, route)).toMatchObject({
-        ok: true,
-        caller: { teamId },
-      });
+    const app = express();
+    app.get("/", async (req, res) => {
+      const route = { kind: "scrape" };
+      const first = await access.auth.authenticate(req, route);
+      if (!first.ok) {
+        res.sendStatus(first.refusal.status);
+        return;
+      }
+      const second = await access.auth.authenticate(req, route);
+      res.json(second);
+    });
+    const get = () =>
+      request(app)
+        .get("/")
+        .set("Authorization", "Bearer " + key);
+    expect((await get().expect(200)).body).toMatchObject({
+      ok: true,
+      caller: { teamId },
+    });
     expect(calls).toBe(1);
-    expect(
-      await access.auth.authenticate({ ...req } as Request, route),
-    ).toMatchObject({ ok: false, refusal: { status: 503 } });
+    await get().expect(503);
     expect(await access.limits.teamConcurrency(teamId)).toBe(5);
     expect(await access.limits.teamConcurrency("unknown")).toBe(1);
+  });
+});
+
+describe("local upload limits", () => {
+  it("limits retained bytes, prevents replacement and frees only the owner's upload", async () => {
+    const driver = memoryUploads({ maxBytes: 8, maxTeamBytes: 5 }).driver();
+    const prepare = async (teamId: string) => {
+      const ref = {
+        teamId,
+        uploadId: randomUUID(),
+        objectPath: "file",
+        maxBytes: 10,
+      };
+      const prepared = await driver.prepareUpload({
+        ...ref,
+        filename: "file.html",
+        uploadRef: "test",
+        publicBaseUrl: "http://localhost",
+        expiresAt: Date.now() + 5000,
+      });
+      if (!prepared.ok) {
+        throw new Error("Fixture setup failed");
+      }
+      await prepared.commit?.();
+      return ref;
+    };
+    const a = await prepare(teamId);
+    const b = await prepare(teamId);
+    const c = await prepare(randomUUID());
+    const receive = (ref: typeof a, size: number) =>
+      driver.receiveUpload!({ ...ref, body: Buffer.alloc(size) });
+    expect(await receive(a, 5)).toEqual({ ok: true });
+    expect(await receive(a, 1)).toMatchObject({ status: 409 });
+    expect(await receive(b, 1)).toMatchObject({ status: 429 });
+    expect(await receive(c, 4)).toMatchObject({ status: 503 });
+    await driver.delete({ ...a, teamId: c.teamId });
+    expect(await driver.read(a)).toHaveLength(5);
+    await driver.delete(a);
+    expect(await receive(b, 5)).toEqual({ ok: true });
+    expect(await receive(c, 3)).toEqual({ ok: true });
   });
 });

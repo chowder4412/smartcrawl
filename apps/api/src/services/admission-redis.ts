@@ -15,6 +15,13 @@ export const admissionRedis = new Redis(
     retryStrategy: n => Math.min(200 * n, 3000),
   },
 );
+let disconnected = false;
+admissionRedis.on("ready", () => {
+  disconnected = false;
+});
 admissionRedis.on("error", () => {
-  logger.warn("Admission Redis connection unavailable");
+  if (!disconnected) {
+    logger.warn("Admission Redis connection unavailable");
+    disconnected = true;
+  }
 });
