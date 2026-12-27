@@ -3,6 +3,7 @@ import Redlock from "redlock";
 import { z } from "zod";
 import { config } from "../config";
 import Client from "ioredis";
+import { logger } from "../lib/logger";
 
 interface RedlockSettings {
   readonly driftFactor: number;
@@ -96,9 +97,21 @@ function resolveRedlockConstructor(value: unknown): RedlockConstructor {
 
 const RedlockCtor = resolveRedlockConstructor(Redlock);
 
-const redisClient = config.REDIS_RATE_LIMIT_URL
-  ? new Client(config.REDIS_RATE_LIMIT_URL, { lazyConnect: true })
+const lockUrl = config.REDIS_RATE_LIMIT_URL || config.REDIS_URL;
+const redisClient = lockUrl
+  ? new Client(lockUrl, { lazyConnect: true })
   : new Client({ lazyConnect: true });
+
+let disconnected = false;
+redisClient.on("error", () => {
+  if (!disconnected) {
+    logger.warn("Lock Redis connection unavailable");
+    disconnected = true;
+  }
+});
+redisClient.on("ready", () => {
+  disconnected = false;
+});
 
 export const redlock: RedlockInstance = new RedlockCtor(
   // You should have one client for each independent redis node

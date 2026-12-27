@@ -96,7 +96,11 @@ describe("coreSearchProviders", () => {
     mocks.ddgSearch.mockResolvedValue({
       web: [
         { url: "https://example.com", title: "Example", description: "" },
-        { url: "https://github.com/chowder4412/smartcrawl", title: "Smartcrawl", description: "" },
+        {
+          url: "https://www.smartcrawl.example/pricing",
+          title: "Smartcrawl",
+          description: "",
+        },
       ],
     });
 
@@ -122,7 +126,11 @@ describe("coreSearchProviders", () => {
     });
     expect(result).toEqual({
       web: [
-        { url: "https://github.com/chowder4412/smartcrawl", title: "Smartcrawl", description: "" },
+        {
+          url: "https://www.smartcrawl.example/pricing",
+          title: "Smartcrawl",
+          description: "",
+        },
       ],
     });
   });

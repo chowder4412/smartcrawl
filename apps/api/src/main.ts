@@ -9,20 +9,24 @@
  */
 import { coreParts, createService, defaultModules, run } from "./service";
 import { localUsageBilling } from "./services/local-usage";
+import { deploymentAccess } from "./services/access-control";
 
 /** Builds the service and starts one of its process roles in this process. */
-export function startRole(role: string): Promise<void> {
-  return run(
-    createService(
-      { modules: { ...defaultModules(), billing: localUsageBilling() } },
-      coreParts(),
-    ),
-    role,
-    __filename,
-  );
+export async function startRole(role: string): Promise<void> {
+  const { config } = await import("./config.js");
+  const access = deploymentAccess(config);
+  const modules = defaultModules();
+  modules.billing = localUsageBilling();
+  if (access) {
+    modules.auth = access.auth;
+    modules.limits = access.limits;
+    modules.billing.authorize = access.authorize;
+  }
+  return run(createService({ modules }, coreParts()), role, __filename);
 }
 
 if (require.main === module) {
   const [role = ""] = process.argv.splice(2, 1);
+  // oxlint-disable-next-line unicorn/prefer-top-level-await -- The role entry point compiles to CommonJS.
   void startRole(role);
 }

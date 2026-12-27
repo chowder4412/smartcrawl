@@ -15,16 +15,9 @@ Local development and self-hosting are different paths. Development uses the API
 
 ## Set up API development
 
-The public [Running Locally](https://github.com/chowder4412/smartcrawl#readme) guide is the canonical first-success path. It covers Node.js 22, pnpm `11.4.0`, Redis, the harness-managed PostgreSQL and RabbitMQ containers, and a verified local scrape.
+Use Node.js 22, pnpm 11.4.0, a local Redis, and Docker or Podman for the harness-managed PostgreSQL and RabbitMQ containers. For a keyed development server, generate the registry once with `node tools/setup-local.mjs` from the repository root. Configure `apps/api/.env` using `apps/api/.env.example`. Keep the listener on `127.0.0.1`.
 
-The source-owned commands live in [`apps/api/package.json`](./apps/api/package.json). From `apps/api`:
-
-```bash
-pnpm install
-pnpm start
-```
-
-`pnpm start` builds Smartcrawl and launches the API, workers, and local dependency containers. Keep Redis running separately as described in the public guide.
+For isolated, unkeyed snips, omit `SMARTCRAWL_API_KEYS_FILE` from that environment, set `SMARTCRAWL_ALLOW_UNAUTHENTICATED=true` and `HOST=127.0.0.1`, then run `pnpm install` in `apps/api` and use the harness below. The keyed CI suite creates its own disposable identities and exercises both authorization and outage recovery. Never point these tests at a live service.
 
 ## Make a focused change
 
