@@ -78,7 +78,7 @@ jobs:
           echo '4241d43395d74f229b232e3dd2e71a693013db96d4924010cf403ee93119b423  /tmp/fdb-clients.deb' | sha256sum -c -
           sudo dpkg -i /tmp/fdb-clients.deb
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
