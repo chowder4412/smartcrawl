@@ -40,12 +40,14 @@ These steps install locked JavaScript dependencies for the selected clients, com
 
 ## Self-hosted features
 
+See the [operations guide](operations.md) for monitor, browser, agent, catalog, team and support routes.
+
 - Pass `maxAge` in milliseconds for local cache reads. A value of zero forces a new fetch. Use `storeInCache: false` to prevent writing. Eligible public pages up to 2 MiB can be evicted at any time and expire after seven days. Custom headers, browser actions and zero-data-retention requests bypass this cache.
 - Request markdown together with `changeTracking` to compare normalized snapshots. Use `modes: ["git-diff", "json"]` and an optional `tag`. Redis 6.2 or later stores the last snapshot per scope for up to 30 days. JSON comparisons use extracted fields when available, otherwise markdown. A prompt or schema for JSON extraction requires AI.
 - The updated Playwright service supports PNG and JPEG captures, viewport, selector, clip and full-page options. Actions include wait, click, write, press, scroll, scrape and screenshot. This service does not execute user-supplied JavaScript or generate WebP or PDF captures.
 - Local activity includes the most recent 1,000 job records within seven days. Targets are omitted. Feedback is team scoped, requires a matching recent job, expires after seven days and issues no refunds. The default self-hosted deployment shares one local team. Restrict access accordingly.
 - Set `LOCAL_USAGE_METERING=true` on the API and workers to count one local unit per successful document and record reported tokens. This is optional operational metering. Monthly totals cover up to 12 months. A remaining balance of `-1` means unlimited. No payments are made. Keep the default off for the unmetered API tests.
-- The retired extraction routes return HTTP 410. The Python client can translate a single-URL extraction request to JSON scraping. Multi-URL jobs and agent or web-search options remain unsupported. AI stays disabled until the operator supplies a provider.
+- The retired extraction routes return HTTP 410. The Python client can translate a single-URL extraction request to JSON scraping. Multi-URL jobs and agent or web-search options on the legacy extraction endpoint remain unavailable. AI stays disabled until the operator supplies a provider.
 
 ## Verification
 
