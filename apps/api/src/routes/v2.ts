@@ -95,6 +95,7 @@ import {
   putThreat,
   protectTargets,
 } from "../controllers/v2/platform/threat";
+import { askSupport } from "../controllers/v2/platform/support";
 const rawBodyRecordSchema = z.record(z.string(), z.unknown());
 
 // Every v2 route opts in to hosted MCP rate-limit minimums; /v1 routes do not.
@@ -627,6 +628,12 @@ v2Router.put(
   "/team/threat-protection",
   authMiddleware(RateLimiterMode.Account),
   putThreat,
+);
+
+v2Router.post(
+  "/support/ask",
+  authMiddleware(RateLimiterMode.Account),
+  askSupport,
 );
 
 const retiredExtract: express.RequestHandler = (_req, res) => {

@@ -62,7 +62,8 @@ const row = z.object({
 });
 type Run = z.infer<typeof row>;
 const store = (team: string, id: string) => key(team, "agent:" + uuid.parse(id));
-const read = async (team: string, id: string) => decode(row, await db().get(store(team, id)));
+export const readAgent = async (team: string, id: string) =>
+  decode(row, await db().get(store(team, id)));
 const listKey = (team: string) => key(team, "agents");
 // Compare the previous revision so that a worker cannot overwrite cancellation.
 async function replace(team: string, old: Run, next: Run) {
@@ -78,6 +79,7 @@ async function replace(team: string, old: Run, next: Run) {
 }
 export const createAgent = endpoint(async (req, team) => {
   const opts = options.parse(req.body);
+  if (opts.safe !== undefined) unsupported("Agent safety presets");
   if (opts.zeroDataRetention) unsupported("Zero retention for asynchronous jobs");
   if (opts.mode === "collect" && opts.schema) unsupported("AI schemas in collection mode");
   if (!opts.urls.length && (opts.mode === "collect" || opts.strictConstrainToURLs))
@@ -138,12 +140,12 @@ export const listAgents = endpoint(async (req, team) => {
   return { success: true, agents, next: rows.length > 20 ? agents[19].createdAt : undefined };
 });
 export const agentStatus = endpoint(async (req, team) => {
-  const { options, ...r } = await read(team, uuid.parse(req.params.id));
+  const { options, ...r } = await readAgent(team, uuid.parse(req.params.id));
   return { success: true, ...r, threadId: r.id, threadTurn: 1, mode: options.mode };
 });
 export const cancelAgent = endpoint(async (req, team) => {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const r = await read(team, uuid.parse(req.params.id));
+    const r = await readAgent(team, uuid.parse(req.params.id));
     if (r.status !== "processing") break;
     if (
       await replace(team, r, {
@@ -159,7 +161,7 @@ export const cancelAgent = endpoint(async (req, team) => {
   throw new Failure(409, "Agent is no longer cancellable", "AGENT_FINISHED");
 });
 export const agentTrace = endpoint(async (req, team) => {
-  const r = await read(team, uuid.parse(req.params.id));
+  const r = await readAgent(team, uuid.parse(req.params.id));
   const events: object[] = [];
   function event(type: string, extra: object = {}) {
     events.push({
@@ -186,7 +188,7 @@ export const agentTrace = endpoint(async (req, team) => {
   return { success: true, id: r.id, events, creditsUsed: r.creditsUsed, activeBrowserSessions: [] };
 });
 export const agentSnapshot = endpoint(async (req, team) => {
-  const r = await read(team, uuid.parse(req.params.id));
+  const r = await readAgent(team, uuid.parse(req.params.id));
   if (!r.snapshotId || r.snapshotId !== req.params.snapshotId) return absent();
   return { success: true, id: r.id, snapshotId: r.snapshotId, snapshot: JSON.stringify(r.data) };
 });
@@ -224,7 +226,7 @@ async function infer(
   ).output;
 }
 export async function runAgent(team: string, id: string) {
-  let r = await read(team, id);
+  let r = await readAgent(team, id);
   if (r.status !== "processing") return;
   const opts = r.options,
     signal = AbortSignal.timeout(120000);
@@ -251,7 +253,7 @@ export async function runAgent(team: string, id: string) {
         truncated: result.data.markdown.length > 12000,
       });
     }
-    if ((await read(team, id)).status !== "processing") return;
+    if ((await readAgent(team, id)).status !== "processing") return;
     const data = opts.mode === "collect" ? { pages } : await infer(team, opts, pages, signal);
     await replace(team, r, {
       ...r,

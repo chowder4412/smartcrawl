@@ -4,7 +4,7 @@ import { describeIf, TEST_API_URL, TEST_SELF_HOST } from "../lib";
 const keyed = TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true";
 const api = request(TEST_API_URL);
 const owner = "Bearer " + process.env.TEST_API_KEY;
-const other = "Bearer " + process.env.TEST_OTHER_KEY;
+
 const post = (path: string, body: object) =>
   api
     .post("/v2" + path)
@@ -73,3 +73,14 @@ describeIf(keyed && Boolean(process.env.SMARTCRAWL_INDEX_FILE))(
     });
   },
 );
+
+describeIf(
+  TEST_SELF_HOST &&
+    process.env.SMARTCRAWL_ALLOW_UNAUTHENTICATED === "true" &&
+    !process.env.SMARTCRAWL_INDEX_FILE,
+)("Unconfigured catalog", () => {
+  it("reports missing data separately from an empty result", async () => {
+    const r = await get("/search/developer?query=workers").expect(503);
+    expect(r.body.code).toBe("INDEX_NOT_CONFIGURED");
+  });
+});

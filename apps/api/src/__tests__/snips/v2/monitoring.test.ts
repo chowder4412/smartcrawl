@@ -42,6 +42,41 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
       scrapeTimeout,
     );
     it(
+      "runs an actual scheduled crawl without a manual trigger",
+      async () => {
+        const minute = new Date(Date.now() + 65000).getUTCMinutes();
+        const created = await http
+          .post("/v2/monitor")
+          .set("Authorization", owner)
+          .send({
+            name: "Cron smoke",
+            schedule: { cron: minute + " * * * *", timezone: "UTC" },
+            targets: [{ type: "crawl", url, crawlOptions: { limit: 1 } }],
+          })
+          .expect(200);
+        const path = "/v2/monitor/" + created.body.data.id;
+        try {
+          const delay = Date.parse(created.body.data.nextRunAt) - Date.now();
+          expect(delay).toBeLessThan(66000);
+          await new Promise(resolve => setTimeout(resolve, Math.max(0, delay)));
+          await expect
+            .poll(
+              async () =>
+                (await auth(path + "/checks").expect(200)).body.data[0],
+              { interval: 1000, timeout: scrapeTimeout - 68000 },
+            )
+            .toMatchObject({
+              trigger: "scheduled",
+              status: "completed",
+              summary: { new: 1 },
+            });
+        } finally {
+          await http.delete(path).set("Authorization", owner).expect(200);
+        }
+      },
+      scrapeTimeout,
+    );
+    it(
       "schedules, pauses, compares two real scrapes, isolates history and deletes",
       async () => {
         const created = await http
