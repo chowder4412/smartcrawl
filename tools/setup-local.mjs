@@ -36,6 +36,8 @@ save("compose.env", [
   "POSTGRES_PASSWORD=" + random(),
   "REDIS_PASSWORD=" + random(),
   "RABBITMQ_PASSWORD=" + random(),
+  "SMARTCRAWL_BROWSER_TOKEN=" + random(),
+  "SMARTCRAWL_STORAGE_KEY=" + random(),
   "PARSE_UPLOAD_REF_SECRET=" + random(),
 ].join("\n"));
 console.log("Created _local/deployment. Keep api-key and compose.env private. Back up all three files before starting the stack.");

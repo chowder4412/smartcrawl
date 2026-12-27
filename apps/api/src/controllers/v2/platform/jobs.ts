@@ -22,7 +22,7 @@ export function jobs() {
 export function startJobs() {
   worker ??= new Worker<Task>(
     name,
-    async job => {
+    async (job) => {
       const task = background.parse(job.data);
       if (job.name === "monitor") {
         const { runCheck } = await import("./monitors.js");
@@ -32,9 +32,7 @@ export function startJobs() {
     { connection: db(), concurrency: 3 },
   );
   worker.on("error", () => logger.warn("Platform queue unavailable"));
-  worker.on("failed", job =>
-    logger.warn("Background work failed", { kind: job?.name }),
-  );
+  worker.on("failed", (job) => logger.warn("Background work failed", { kind: job?.name }));
 }
 export async function stopJobs() {
   await worker?.close();

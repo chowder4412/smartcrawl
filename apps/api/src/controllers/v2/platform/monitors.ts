@@ -4,18 +4,7 @@ import { z } from "zod";
 import { createWebhookSender, WebhookEvent } from "../../../services/webhook";
 import { createWebhookSchema } from "../../../services/webhook/schema";
 import { dispatch } from "../../../services/local-dispatch";
-import {
-  db,
-  decode,
-  endpoint,
-  Failure,
-  key,
-  now,
-  pageQuery,
-  unsupported,
-  url,
-  uuid,
-} from "./http";
+import { db, decode, endpoint, Failure, key, now, pageQuery, unsupported, url, uuid } from "./http";
 import { jobs } from "./jobs";
 
 const name = z.string().trim().min(1).max(160);
@@ -29,8 +18,7 @@ function expression(text: string) {
   if (s === "daily") return "0 0 * * *";
   if (s === "hourly") return "0 * * * *";
   if (s === "weekly") return "0 0 * * 1";
-  const match =
-    /^every (\d{1,2}) (minute|hour)s?(?: starting at :(\d{2}))?$/.exec(s);
+  const match = /^every (\d{1,2}) (minute|hour)s?(?: starting at :(\d{2}))?$/.exec(s);
   if (match) {
     const step = Number(match[1]),
       offset = Number(match[3] ?? 0);
@@ -44,29 +32,17 @@ function expression(text: string) {
     const h = Number(daily[1]),
       m = Number(daily[2] ?? 0);
     if (m < 60 && (daily[3] ? h >= 1 && h <= 12 : h < 24))
-      return (
-        m +
-        " " +
-        (daily[3] ? (h % 12) + (daily[3] === "pm" ? 12 : 0) : h) +
-        " * * *"
-      );
+      return m + " " + (daily[3] ? (h % 12) + (daily[3] === "pm" ? 12 : 0) : h) + " * * *";
   }
-  throw new Failure(
-    400,
-    "Use a five-field cron expression or a supported interval",
-  );
+  throw new Failure(400, "Use a five-field cron expression or a supported interval");
 }
 
 export function normalizeSchedule(input: z.infer<typeof schedule>) {
-  if (Boolean(input.cron) === Boolean(input.text))
-    throw new Failure(400, "Specify one schedule");
+  if (Boolean(input.cron) === Boolean(input.text)) throw new Failure(400, "Specify one schedule");
   const cron = (input.cron || expression(input.text!)).replace(/\s+/g, " ");
   try {
     const fields = cron.split(" ");
-    if (
-      fields.length !== 5 ||
-      !fields.every(field => /^[\w*,/-]+$/.test(field))
-    )
+    if (fields.length !== 5 || !fields.every((field) => /^[\w*,/-]+$/.test(field)))
       throw new Error();
     new Intl.DateTimeFormat("en", { timeZone: input.timezone });
     const next = defaultRepeatStrategy(Date.now(), {
@@ -86,10 +62,7 @@ export function normalizeSchedule(input: z.infer<typeof schedule>) {
     }
     return { cron, timezone: input.timezone };
   } catch {
-    throw new Failure(
-      400,
-      "Invalid schedule. Leave at least 5 minutes between checks",
-    );
+    throw new Failure(400, "Invalid schedule. Leave at least 5 minutes between checks");
   }
 }
 const scrapeOptions = z.strictObject({
@@ -135,19 +108,14 @@ const input = z.strictObject({
   schedule,
   targets: z.array(target).min(1).max(10),
   retentionDays: z.int().min(1).max(365).default(30),
-  webhook: createWebhookSchema([
-    "monitor.page",
-    "monitor.check.completed",
-  ]).optional(),
+  webhook: createWebhookSchema(["monitor.page", "monitor.check.completed"]).optional(),
   notification: z.unknown().optional(),
   goal: z.string().trim().min(1).max(2000).optional(),
   judgeEnabled: z.boolean().optional(),
   origin: z.string().max(128).optional(),
   integration: z.string().max(128).optional(),
 });
-const patch = input
-  .partial()
-  .extend({ status: z.enum(["paused", "active"]).optional() });
+const patch = input.partial().extend({ status: z.enum(["paused", "active"]).optional() });
 const summary = z.object({
   totalPages: z.number(),
   new: z.number(),
@@ -176,14 +144,7 @@ type Page = z.infer<typeof page>;
 const check = z.object({
   id: uuid,
   monitorId: uuid,
-  status: z.enum([
-    "queued",
-    "running",
-    "completed",
-    "failed",
-    "partial",
-    "skipped_overlap",
-  ]),
+  status: z.enum(["queued", "running", "completed", "failed", "partial", "skipped_overlap"]),
   trigger: z.enum(["scheduled", "manual"]),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -229,10 +190,7 @@ async function present(team: string, m: Monitor) {
   ]);
   return {
     ...m,
-    nextRunAt:
-      next?.next && m.status === "active"
-        ? new Date(next.next).toISOString()
-        : null,
+    nextRunAt: next?.next && m.status === "active" ? new Date(next.next).toISOString() : null,
     currentCheckId,
   };
 }
@@ -249,9 +207,7 @@ async function save(team: string, m: Monitor, previous?: Monitor) {
   if (limit !== 1)
     throw new Failure(
       409,
-      limit === -1
-        ? "Monitor capacity reached"
-        : "Monitor changed. Retry the request",
+      limit === -1 ? "Monitor capacity reached" : "Monitor changed. Retry the request",
       "CONFLICT",
     );
   try {
@@ -291,13 +247,11 @@ export const createMonitor = endpoint(async (req, team) => {
 export const listMonitors = endpoint(async (req, team) => {
   const { offset, limit } = pageQuery.parse(req.query);
   const rows = (await db().hvals(root(team)))
-    .map(r => decode(monitor, r))
+    .map((r) => decode(monitor, r))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return {
     success: true,
-    data: await Promise.all(
-      rows.slice(offset, offset + limit).map(m => present(team, m)),
-    ),
+    data: await Promise.all(rows.slice(offset, offset + limit).map((m) => present(team, m))),
   };
 });
 export const readMonitor = endpoint(async (req, team) => ({
@@ -319,12 +273,7 @@ export const deleteMonitor = endpoint(async (req, team) => {
   await jobs().removeJobScheduler(scheduler(id));
   await db().hdel(root(team), id);
   const checks = await db().zrange(base, 0, -1);
-  await db().del(
-    base,
-    base + ":prior",
-    base + ":running",
-    ...checks.map(c => base + ":" + c),
-  );
+  await db().del(base, base + ":prior", base + ":running", ...checks.map((c) => base + ":" + c));
   return { success: true };
 });
 
@@ -371,11 +320,7 @@ export const triggerMonitor = endpoint(async (req, team) => {
     throw new Failure(409, "Monitor already running", "MONITOR_BUSY");
   try {
     await persist(team, m, c);
-    await jobs().add(
-      "monitor",
-      { team, id: m.id, check: c.id },
-      { jobId: c.id },
-    );
+    await jobs().add("monitor", { team, id: m.id, check: c.id }, { jobId: c.id });
   } catch (e) {
     await db().del(base + ":running");
     throw e;
@@ -389,14 +334,12 @@ export const listChecks = endpoint(async (req, team) => {
     .parse(req.query);
   const base = prefix(team, m.id);
   const ids = await db().zrevrange(base, 0, 99);
-  const rows = ids.length
-    ? await db().mget(...ids.map(id => base + ":" + id))
-    : [];
+  const rows = ids.length ? await db().mget(...ids.map((id) => base + ":" + id)) : [];
   return {
     success: true,
     data: rows
-      .flatMap(v => (v ? [overview(decode(check, v))] : []))
-      .filter(v => !status || v.status === status)
+      .flatMap((v) => (v ? [overview(decode(check, v))] : []))
+      .filter((v) => !status || v.status === status)
       .slice(offset, offset + limit),
   };
 });
@@ -410,7 +353,7 @@ export const readCheck = endpoint(async (req, team) => {
       status: z.enum(["new", "same", "changed", "removed", "error"]).optional(),
     })
     .parse(req.query);
-  const pages = c.pages.filter(p => !status || p.status === status);
+  const pages = c.pages.filter((p) => !status || p.status === status);
   const next =
     skip + limit < pages.length
       ? req.baseUrl +
@@ -459,8 +402,7 @@ async function collect(team: string, m: Monitor, signal: AbortSignal) {
   }
   for (const t of m.targets) {
     const id = uuid.parse(t.id);
-    const inputs =
-      t.type === "scrape" ? t.urls : t.type === "search" ? t.queries : [t.url];
+    const inputs = t.type === "scrape" ? t.urls : t.type === "search" ? t.queries : [t.url];
     for (const source of inputs) {
       try {
         signal.throwIfAborted();
@@ -507,38 +449,28 @@ async function collect(team: string, m: Monitor, signal: AbortSignal) {
           for (const item of r.data.web ?? [])
             record(id, item.url, [item.title, item.description].join(" "));
         } else {
-          const started = z
-            .object({ id: uuid })
-            .parse(
-              await dispatch(
-                team,
-                "/v2/crawl",
-                {
-                  ...t.crawlOptions,
-                  url: source,
-                  scrapeOptions: { ...t.scrapeOptions, maxAge: 0 },
-                },
-                signal,
-              ),
-            );
+          const started = z.object({ id: uuid }).parse(
+            await dispatch(
+              team,
+              "/v2/crawl",
+              {
+                ...t.crawlOptions,
+                url: source,
+                scrapeOptions: { ...t.scrapeOptions, maxAge: 0 },
+              },
+              signal,
+            ),
+          );
           for (;;) {
-            await new Promise(resolve => setTimeout(resolve, 1500));
+            await new Promise((resolve) => setTimeout(resolve, 1500));
             signal.throwIfAborted();
             const r = z
               .object({
                 status: z.string(),
                 data: z.array(document).optional(),
               })
-              .parse(
-                await dispatch(
-                  team,
-                  "/v2/crawl/" + started.id,
-                  undefined,
-                  signal,
-                ),
-              );
-            if (r.status === "failed" || r.status === "cancelled")
-              throw new Error();
+              .parse(await dispatch(team, "/v2/crawl/" + started.id, undefined, signal));
+            if (r.status === "failed" || r.status === "cancelled") throw new Error();
             if (r.status !== "completed") continue;
             for (const doc of r.data ?? [])
               record(
@@ -569,9 +501,7 @@ export async function runCheck(team: string, id: string, checkId?: string) {
   if (!row) return;
   const m = decode(monitor, row);
   if (!checkId && m.status !== "active") return;
-  const c = checkId
-    ? decode(check, await db().get(base + ":" + checkId))
-    : fresh(id, false);
+  const c = checkId ? decode(check, await db().get(base + ":" + checkId)) : fresh(id, false);
   if (c.finishedAt) return;
   if (!checkId && !(await db().set(base + ":running", c.id, "EX", 240, "NX"))) {
     c.status = "skipped_overlap";
@@ -590,16 +520,9 @@ export async function runCheck(team: string, id: string, checkId?: string) {
     c.status = "running";
     c.startedAt = now();
     await persist(team, m, c);
-    const prior = decode(
-      z.array(page),
-      (await db().get(base + ":prior")) ?? "[]",
-    );
-    const previous = new Map(prior.map(p => [p.targetId + ":" + p.url, p]));
-    const { pages, errors } = await collect(
-      team,
-      m,
-      AbortSignal.timeout(180000),
-    );
+    const prior = decode(z.array(page), (await db().get(base + ":prior")) ?? "[]");
+    const previous = new Map(prior.map((p) => [p.targetId + ":" + p.url, p]));
+    const { pages, errors } = await collect(team, m, AbortSignal.timeout(180000));
     if (!(await db().hexists(root(team), id))) return;
     const result = {
       totalPages: 0,
@@ -623,17 +546,11 @@ export async function runCheck(team: string, id: string, checkId?: string) {
         item = pages.get(k);
       const source = item ?? old!;
       // A fetch failure is not evidence of a page removal.
-      if (!item && errors.some(e => e.targetId === source.targetId)) {
+      if (!item && errors.some((e) => e.targetId === source.targetId)) {
         pages.set(k, source);
         continue;
       }
-      const status = !item
-        ? "removed"
-        : !old
-          ? "new"
-          : old.hash === item.hash
-            ? "same"
-            : "changed";
+      const status = !item ? "removed" : !old ? "new" : old.hash === item.hash ? "same" : "changed";
       result[status]++;
       const entry = {
         monitorId: id,
@@ -645,9 +562,7 @@ export async function runCheck(team: string, id: string, checkId?: string) {
         previousScrapeId: old?.currentScrapeId,
         isMeaningful: null,
         diff:
-          status === "changed"
-            ? { text: "- " + old?.sample + "\n+ " + item?.sample }
-            : undefined,
+          status === "changed" ? { text: "- " + old?.sample + "\n+ " + item?.sample } : undefined,
       };
       c.pages.push({ ...entry, id: randomUUID(), createdAt: now() });
       if (sender && status !== "same")
@@ -656,9 +571,7 @@ export async function runCheck(team: string, id: string, checkId?: string) {
           data: [entry],
         });
     }
-    c.pages.push(
-      ...errors.map(e => ({ ...e, id: randomUUID(), createdAt: now() })),
-    );
+    c.pages.push(...errors.map((e) => ({ ...e, id: randomUUID(), createdAt: now() })));
     result.totalPages = c.pages.length;
     c.summary = result;
     c.status = errors.length
@@ -683,9 +596,7 @@ export async function runCheck(team: string, id: string, checkId?: string) {
     if (sender)
       await sender.send(WebhookEvent.MONITOR_CHECK_COMPLETED, {
         success: c.status !== "failed",
-        data: [
-          { monitorId: id, checkId: c.id, status: c.status, summary: result },
-        ],
+        data: [{ monitorId: id, checkId: c.id, status: c.status, summary: result }],
       });
   } catch {
     c.status = "failed";

@@ -29,6 +29,8 @@ x-common-env: &common-env
   LOCAL_USAGE_METERING: ${LOCAL_USAGE_METERING:-false}
   REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:?Run node tools/setup-local.mjs}@redis:6379}
   REDIS_RATE_LIMIT_URL: ${REDIS_RATE_LIMIT_URL:-${REDIS_URL:-redis://:${REDIS_PASSWORD:?Run node tools/setup-local.mjs}@redis:6379}}
+  SMARTCRAWL_BROWSER_TOKEN: ${SMARTCRAWL_BROWSER_TOKEN:-}
+  SMARTCRAWL_STORAGE_KEY: ${SMARTCRAWL_STORAGE_KEY:-}
   PLAYWRIGHT_MICROSERVICE_URL: ${PLAYWRIGHT_MICROSERVICE_URL:-http://playwright-service:3000/scrape}
   POSTGRES_USER: ${POSTGRES_USER:-postgres}
   POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the private env file}"
@@ -64,6 +66,7 @@ services:
     build: apps/playwright-service-ts
     environment:
       PORT: 3000
+      SMARTCRAWL_BROWSER_TOKEN: ${SMARTCRAWL_BROWSER_TOKEN:-}
       PROXY_SERVER: ${PROXY_SERVER:-}
       PROXY_USERNAME: ${PROXY_USERNAME:-}
       PROXY_PASSWORD: ${PROXY_PASSWORD:-}

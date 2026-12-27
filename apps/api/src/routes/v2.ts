@@ -58,6 +58,16 @@ import {
   listChecks,
   readCheck,
 } from "../controllers/v2/platform/monitors";
+import {
+  createBrowser,
+  listBrowsers,
+  executeBrowser,
+  stopBrowser,
+  profiles,
+  deleteProfile,
+  scrapeInteract,
+  stopScrapeInteract,
+} from "../controllers/v2/platform/browsers";
 const rawBodyRecordSchema = z.record(z.string(), z.unknown());
 
 // Every v2 route opts in to hosted MCP rate-limit minimums; /v1 routes do not.
@@ -432,6 +442,68 @@ v2Router.get(
   "/monitor/:id/checks/:checkId",
   authMiddleware(RateLimiterMode.Account),
   readCheck,
+);
+
+v2Router.post(
+  "/interact",
+  authMiddleware(RateLimiterMode.Account),
+  createBrowser,
+);
+v2Router.get(
+  "/interact",
+  authMiddleware(RateLimiterMode.Account),
+  listBrowsers,
+);
+v2Router.post(
+  "/interact/:id/execute",
+  authMiddleware(RateLimiterMode.Account),
+  executeBrowser,
+);
+v2Router.delete(
+  "/interact/:id",
+  authMiddleware(RateLimiterMode.Account),
+  stopBrowser,
+);
+v2Router.get(
+  "/browser/profiles",
+  authMiddleware(RateLimiterMode.Account),
+  profiles,
+);
+v2Router.get(
+  "/interact/profiles",
+  authMiddleware(RateLimiterMode.Account),
+  profiles,
+);
+v2Router.delete(
+  "/interact/profiles/:name",
+  authMiddleware(RateLimiterMode.Account),
+  deleteProfile,
+);
+v2Router.post(
+  "/browser",
+  authMiddleware(RateLimiterMode.Account),
+  createBrowser,
+);
+v2Router.get("/browser", authMiddleware(RateLimiterMode.Account), listBrowsers);
+v2Router.post(
+  "/browser/:id/execute",
+  authMiddleware(RateLimiterMode.Account),
+  executeBrowser,
+);
+v2Router.delete(
+  "/browser/:id",
+  authMiddleware(RateLimiterMode.Account),
+  stopBrowser,
+);
+v2Router.post(
+  "/scrape/:id/interact",
+  authMiddleware(RateLimiterMode.Account),
+  scrapeInteract,
+);
+v2Router.delete(
+  "/scrape/:id/interact",
+  authMiddleware(RateLimiterMode.Account),
+  stopScrapeInteract,
 );
 
 const retiredExtract: express.RequestHandler = (_req, res) => {

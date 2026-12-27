@@ -228,6 +228,15 @@ jobs:
       - name: Generate parse upload ref secret
         run: echo "PARSE_UPLOAD_REF_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
 
+      - name: Configure private operation keys
+        if: matrix.profile == 'keyed'
+        run: |
+          for name in SMARTCRAWL_BROWSER_TOKEN SMARTCRAWL_STORAGE_KEY; do
+            v=$(openssl rand -hex 32)
+            echo "::add-mask::$v"
+            echo "$name=$v" >> "$GITHUB_ENV"
+          done
+
       - name: Start playwright
         if: matrix.engine == 'playwright'
         run: |
@@ -296,7 +305,7 @@ jobs:
           }
           wait_ready
           pnpm exec vitest run \
-            src/__tests__/snips/v2/access-control.test.ts src/__tests__/snips/v2/monitoring.test.ts \
+            src/__tests__/snips/v2/access-control.test.ts src/__tests__/snips/v2/monitoring.test.ts src/__tests__/snips/v2/browser-sessions.test.ts \
             src/services/__tests__/access-control.test.ts \
             src/controllers/v2/__tests__/parse-upload.test.ts \
             src/search/execute.test.ts src/search/operators.test.ts \
