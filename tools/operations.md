@@ -77,6 +77,21 @@ Poll `GET /agent/:id` for `completed` or `failed`. The trace lists the final sna
 
 The default `extract` mode and `chat` require a configured provider and return `503 LLM_NOT_CONFIGURED` without one. Existing OpenAI-compatible or Ollama settings apply. Model requests include the prompt and excerpts. A flat object schema can specify string, number, integer and boolean properties. Without URLs the model modes try local search first. These jobs do not implement multi-turn threads, hosted model selection, tool exchanges, arbitrary browser control or a hosted billing ledger.
 
+## Build a private developer index
+
+After provisioning the local deployment, run the following commands from the repository root with the pinned ZIPs available.
+
+```sh
+python tools/sources.py check --strict
+python tools/catalog.py
+```
+
+The importer reads selected Markdown and MDX files as text. It checks the archive hashes, generates stable document IDs and writes `_local/deployment/catalog/smartcrawl-docs.json`. It does not execute the examples. The generated file is private to the deployment and shared with its authenticated teams. Keep it out of Git.
+
+Set `SMARTCRAWL_INDEX_FILE=/run/catalog/smartcrawl-docs.json` in the private Compose environment and recreate the API container. For the default loopback deployment, send an authenticated GET to `/v2/search/developer?query=monitor&sources=smartcrawl-docs`. Each passage points to `GET /v2/search/developer/documents/:id` on localhost. Request that path with your team key to read the source as JSON. The path accepts only an indexed document ID. Some articles describe capabilities that require hosted services.
+
+Use `python tools/catalog.py --refresh` to regenerate the documentation after reviewing archive updates. Use `--base path/to/catalog.json` to include existing operator records. The importer reserves the source name `smartcrawl-docs` and replaces those rows on refresh. Keep the original base file as a backup. Restart the API after replacing a loaded catalog.
+
 ## Supply search data and risk ratings
 
 Use [the synthetic catalog](../apps/api/src/__tests__/snips/v2/fixtures/catalog.json) for the JSON shape. Supply your own records in `_local/deployment/catalog/index.json` and set `SMARTCRAWL_INDEX_FILE=/run/catalog/index.json` in the private environment. Omit collections you do not serve. A missing collection returns `503 INDEX_NOT_CONFIGURED`, an invalid file returns `503 INDEX_INVALID`, and an unsuccessful query of an installed collection returns an empty result or `not_found`.
@@ -85,7 +100,7 @@ The file limit is 16 MiB with up to 10,000 records per collection. The API ranks
 
 For URL checks, set `SMARTCRAWL_RISK_FILE=/run/catalog/risks.json` to load a local map of lowercase hostnames to integer scores from 0 to 100. For example, `{"blocked.example.invalid":95}`. An unlisted host in a loaded map gets zero. With no valid file, `failurePolicy: "closed"` blocks unrated requests, while `"open"` allows them subject to explicit rules. The default team mode is `off`. The default threshold is 70.
 
-In `normal` mode, whitelisted hosts take precedence over the team's blacklist and blocked top-level domains. Exact names and `*.example.org` subdomain patterns are supported. Explicit request overrides require `allowRequestOverrides`. The policy covers submitted v2 scrape, batch, crawl and map entry URLs and explicit session navigation. Redirects, discovered crawl links, subresources and click destinations need separate network controls. Keep the existing private-address protections and network isolation enabled. A local score file supplies no external threat intelligence.
+In `normal` mode, whitelisted hosts take precedence over the team's blacklist and blocked top-level domains. Exact names and `*.example.org` subdomain patterns are supported. Explicit request overrides require `allowRequestOverrides`. The policy checks submitted v2 scrape, batch, crawl and map entry URLs and explicit session navigation. Discovered crawl links and queued sitemap jobs use the crawl's policy snapshot and local scores. Map results use domain rules only. Redirects, subresources and click destinations still need separate network controls. Keep the existing private-address protections and network isolation enabled. A local score file supplies no external threat intelligence.
 
 ## Web Bot Auth and support
 

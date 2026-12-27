@@ -40,7 +40,7 @@ These steps install locked JavaScript dependencies for the selected clients, com
 
 ## Self-hosted features
 
-See the [operations guide](operations.md) for monitor, browser, agent, catalog, team and support routes.
+See the [operations guide](operations.md) for monitor, browser, agent, catalog, team and support routes. It includes instructions for [building a private developer index](operations.md#build-a-private-developer-index). The [implementation plan](implementation-plan.md) maps the remaining gaps to archive evidence, prerequisites and acceptance tests.
 
 - Pass `maxAge` in milliseconds for local cache reads. A value of zero forces a new fetch. Use `storeInCache: false` to prevent writing. Eligible public pages up to 2 MiB can be evicted at any time and expire after seven days. Custom headers, browser actions and zero-data-retention requests bypass this cache.
 - Request markdown together with `changeTracking` to compare normalized snapshots. Use `modes: ["git-diff", "json"]` and an optional `tag`. Redis 6.2 or later stores the last snapshot per scope for up to 30 days. JSON comparisons use extracted fields when available, otherwise markdown. A prompt or schema for JSON extraction requires AI.
