@@ -9,6 +9,7 @@ import type {
   BillingModule,
 } from "../service/modules";
 import { noLimits } from "../service/defaults";
+import { takeTicket } from "./local-dispatch";
 
 const teamSchema = z.strictObject({
   teamId: z.uuid().toLowerCase(),
@@ -161,7 +162,10 @@ export function buildAccess(
         return unauthorized;
       }
       const digest = createHash("sha256").update(token).digest("hex");
-      const team = registry.byHash.get(digest);
+      const internal = takeTicket(req, token);
+      const team = internal
+        ? registry.byId.get(internal)
+        : registry.byHash.get(digest);
       if (!team) {
         return unauthorized;
       }

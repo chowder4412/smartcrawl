@@ -85,6 +85,10 @@ curl -X POST http://localhost:3002/v2/crawl \
 
 Use the returned job ID to check progress with `GET /v2/crawl/{id}`. For more requests, see [the API request collection](apps/api/requests.http).
 
+## Self-hosted operations
+
+See [the operations guide](tools/operations.md) for scheduled monitoring, browser sessions, agent jobs, local search catalogs, team policies and troubleshooting. It lists setup requirements, supported options and provider limits.
+
 ## SDKs
 
 Use the packages in this checkout. The clients default to `http://localhost:3002`. Pass your team key to the client or set `SMARTCRAWL_API_KEY` for the Python and JavaScript SDKs.

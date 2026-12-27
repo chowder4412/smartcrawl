@@ -48,7 +48,7 @@ export async function rememberJob(
   }
 }
 
-async function recentJobs(team: string) {
+export async function recentJobs(team: string) {
   const rows = await redis.lrange(keyFor(team), 0, 999);
   const cutoff = Date.now() - retention * 1000;
   return rows

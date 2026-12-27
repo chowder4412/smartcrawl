@@ -1,7 +1,7 @@
 name: Self-hosted Compose smoke test
 on:
   push:
-    branches: [feat/production-hardening]
+    branches: [feat/production-hardening, feat/self-hosted-operations]
     paths:
       - docker-compose.yaml
       - apps/api/Dockerfile
@@ -59,6 +59,11 @@ jobs:
             -d '{"url":"https://raw.githubusercontent.com/chowder4412/smartcrawl/7d5532aaa78c01a8bd19f5fd7889a234e29941c7/README.md","formats":["markdown"],"onlyMainContent":false}' --max-time 90 "$api/v2/scrape" \
             | tee "$RUNNER_TEMP/scrape.json" | jq '{success, status: .data.metadata.statusCode, excerpt: .data.markdown[0:400]}'
           jq -e '.success and (.data.markdown | contains("Smartcrawl turns web pages into Markdown"))' "$RUNNER_TEMP/scrape.json"
+          id=$(curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"profile":{"name":"smoke","saveChanges":true}}' "$api/v2/browser" | jq -er '.id')
+          curl -fsS -X DELETE -H "Authorization: Bearer $token" "$api/v2/browser/$id" | jq -e '.success'
+          curl -fsS -H "Authorization: Bearer $token" "$api/v2/browser/profiles" | jq -e '.profiles[0].name == "smoke"'
+          curl -fsS -X DELETE -H "Authorization: Bearer $token" "$api/v2/interact/profiles/smoke" | jq -e '.success'
           docker compose restart redis
           sleep 2
           curl -fsS --retry 20 --retry-all-errors --retry-delay 2 --max-time 4 "$api/health/readiness"

@@ -8,6 +8,7 @@ import {
   Page,
 } from 'playwright';
 import dotenv from 'dotenv';
+import { mountSessions } from './helpers/sessions';
 import { capture, runActions, type Action, type Capture } from './helpers/actions';
 import UserAgent from 'user-agents';
 import { getError } from './helpers/get_error';
@@ -181,6 +182,7 @@ const initializeBrowser = async () => {
 const createContext = async (
   skipTlsVerification: boolean = false,
   userAgentOverride?: string,
+  storageState?: Awaited<ReturnType<BrowserContext['storageState']>>,
 ): Promise<{
   context: BrowserContext;
   securityState: ContextSecurityState;
@@ -192,6 +194,8 @@ const createContext = async (
   };
 
   const contextOptions: any = {
+    storageState,
+    acceptDownloads: false,
     userAgent,
     viewport,
     ignoreHTTPSErrors: skipTlsVerification,
@@ -576,6 +580,8 @@ app.post('/scrape', async (req: Request, res: Response) => {
     pageSemaphore.release();
   }
 });
+
+mountSessions(app, state => createContext(false, undefined, state), assertSafeTargetUrl, MAX_CONCURRENT_PAGES);
 
 const start = async () => {
   ssrfProxyPort = await startSSRFProxy();

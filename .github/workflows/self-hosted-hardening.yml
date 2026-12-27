@@ -1,9 +1,10 @@
 name: Self-hosted API safeguards
 on:
   push:
-    branches: [feat/production-hardening]
+    branches: [feat/production-hardening, feat/self-hosted-operations]
     paths:
       - apps/api/src/**
+      - apps/playwright-service-ts/**
       - .github/workflows/self-hosted-hardening.yml
   pull_request:
     branches: [main]
@@ -27,7 +28,7 @@ jobs:
       matrix:
         include:
           - profile: keyed
-            engine: fetch
+            engine: playwright
           - profile: regression
             engine: playwright
     runs-on: ubuntu-24.04
@@ -227,6 +228,15 @@ jobs:
       - name: Generate parse upload ref secret
         run: echo "PARSE_UPLOAD_REF_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
 
+      - name: Configure private operation keys
+        if: matrix.profile == 'keyed'
+        run: |
+          for name in SMARTCRAWL_BROWSER_TOKEN SMARTCRAWL_STORAGE_KEY; do
+            v=$(openssl rand -hex 32)
+            echo "::add-mask::$v"
+            echo "$name=$v" >> "$GITHUB_ENV"
+          done
+
       - name: Start playwright
         if: matrix.engine == 'playwright'
         run: |
@@ -270,6 +280,7 @@ jobs:
           path.write_text(json.dumps([
               team("TEST_API_KEY", teamId=str(env["TEST_TEAM_ID"]), concurrency=2, maxPages=10),
               team("TEST_OTHER_KEY"),
+              team("TEST_SETTINGS_KEY"),
               team("TEST_RATE_KEY", "TEST_ROTATION_KEY", requestsPerMinute=3),
           ]))
           with open(os.environ["GITHUB_ENV"], "a") as f:
@@ -283,6 +294,7 @@ jobs:
         env:
           REDIS_RATE_LIMIT_URL: redis://127.0.0.1:6381
           TEST_KEYED_SERVER: "true"
+          SMARTCRAWL_INDEX_FILE: ${{ github.workspace }}/apps/api/src/__tests__/snips/v2/fixtures/catalog.json
         run: |
           cat > "$RUNNER_TEMP/check.sh" <<'SH'
           set -euo pipefail
@@ -295,7 +307,8 @@ jobs:
           }
           wait_ready
           pnpm exec vitest run \
-            src/__tests__/snips/v2/access-control.test.ts \
+            src/__tests__/snips/v2/access-control.test.ts src/__tests__/snips/v2/monitoring.test.ts src/__tests__/snips/v2/browser-sessions.test.ts src/__tests__/snips/v2/agents.test.ts src/__tests__/snips/v2/indexes.test.ts \
+            src/__tests__/snips/v2/support.test.ts src/__tests__/snips/v2/team-operations.test.ts src/controllers/v2/__tests__/directory.test.ts \
             src/services/__tests__/access-control.test.ts \
             src/controllers/v2/__tests__/parse-upload.test.ts \
             src/search/execute.test.ts src/search/operators.test.ts \

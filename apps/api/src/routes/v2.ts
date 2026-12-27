@@ -48,6 +48,54 @@ import {
 import type { RequestWithAuth } from "../controllers/v2/types";
 import { openRequest, resolveRequestContext, service } from "../service";
 
+import {
+  createMonitor,
+  listMonitors,
+  readMonitor,
+  updateMonitor,
+  deleteMonitor,
+  triggerMonitor,
+  listChecks,
+  readCheck,
+} from "../controllers/v2/platform/monitors";
+import {
+  createBrowser,
+  listBrowsers,
+  executeBrowser,
+  stopBrowser,
+  profiles,
+  deleteProfile,
+  scrapeInteract,
+  stopScrapeInteract,
+} from "../controllers/v2/platform/browsers";
+import {
+  createAgent,
+  listAgents,
+  agentStatus,
+  cancelAgent,
+  agentTrace,
+  agentSnapshot,
+} from "../controllers/v2/platform/agents";
+import {
+  searchDeveloper,
+  searchGov,
+  searchPapers,
+  getPaper,
+  similarPapers,
+  lookupProtein,
+} from "../controllers/v2/platform/indexes";
+import {
+  getBot,
+  putBot,
+  deleteBot,
+  verifyBot,
+} from "../controllers/v2/platform/bot";
+import {
+  getThreat,
+  putThreat,
+  protectTargets,
+} from "../controllers/v2/platform/threat";
+import { askSupport } from "../controllers/v2/platform/support";
 const rawBodyRecordSchema = z.record(z.string(), z.unknown());
 
 // Every v2 route opts in to hosted MCP rate-limit minimums; /v1 routes do not.
@@ -207,6 +255,7 @@ v2Router.post(
     allowAgentManagedKey: true,
   }),
   restrictedOptionsCountryCheck,
+  protectTargets,
   openRequest("scrape", {
     units: 1,
     authorizeState: { mcpCredits: true },
@@ -226,6 +275,7 @@ v2Router.post(
   "/batch/scrape",
   authMiddleware(RateLimiterMode.Scrape, { allowAgentManagedKey: true }),
   restrictedOptionsCountryCheck,
+  protectTargets,
   openRequest("batchScrape", {
     authorizeState: { mcpCredits: true },
     blocklist: "none",
@@ -236,6 +286,7 @@ v2Router.post(
 v2Router.post(
   "/map",
   authMiddleware(RateLimiterMode.Map),
+  protectTargets,
   openRequest("map", {
     authorizeState: { mcpCredits: true },
   }),
@@ -246,6 +297,7 @@ v2Router.post(
   "/crawl",
   authMiddleware(RateLimiterMode.Crawl),
   restrictedOptionsCountryCheck,
+  protectTargets,
   openRequest("crawl", {
     authorizeState: { mcpCredits: true },
   }),
@@ -385,6 +437,203 @@ v2Router.get(
   "/team/token-usage/historical",
   authMiddleware(RateLimiterMode.Account),
   wrap(usageController("tokens", true)),
+);
+
+v2Router.post(
+  "/monitor",
+  authMiddleware(RateLimiterMode.Account),
+  createMonitor,
+);
+v2Router.get("/monitor", authMiddleware(RateLimiterMode.Account), listMonitors);
+v2Router.get(
+  "/monitor/:id",
+  authMiddleware(RateLimiterMode.Account),
+  readMonitor,
+);
+v2Router.patch(
+  "/monitor/:id",
+  authMiddleware(RateLimiterMode.Account),
+  updateMonitor,
+);
+v2Router.delete(
+  "/monitor/:id",
+  authMiddleware(RateLimiterMode.Account),
+  deleteMonitor,
+);
+v2Router.post(
+  "/monitor/:id/run",
+  authMiddleware(RateLimiterMode.Account),
+  triggerMonitor,
+);
+v2Router.get(
+  "/monitor/:id/checks",
+  authMiddleware(RateLimiterMode.Account),
+  listChecks,
+);
+v2Router.get(
+  "/monitor/:id/checks/:checkId",
+  authMiddleware(RateLimiterMode.Account),
+  readCheck,
+);
+
+v2Router.post(
+  "/interact",
+  authMiddleware(RateLimiterMode.Account),
+  createBrowser,
+);
+v2Router.get(
+  "/interact",
+  authMiddleware(RateLimiterMode.Account),
+  listBrowsers,
+);
+v2Router.post(
+  "/interact/:id/execute",
+  authMiddleware(RateLimiterMode.Account),
+  executeBrowser,
+);
+v2Router.delete(
+  "/interact/:id",
+  authMiddleware(RateLimiterMode.Account),
+  stopBrowser,
+);
+v2Router.get(
+  "/browser/profiles",
+  authMiddleware(RateLimiterMode.Account),
+  profiles,
+);
+v2Router.get(
+  "/interact/profiles",
+  authMiddleware(RateLimiterMode.Account),
+  profiles,
+);
+v2Router.delete(
+  "/interact/profiles/:name",
+  authMiddleware(RateLimiterMode.Account),
+  deleteProfile,
+);
+v2Router.post(
+  "/browser",
+  authMiddleware(RateLimiterMode.Account),
+  createBrowser,
+);
+v2Router.get("/browser", authMiddleware(RateLimiterMode.Account), listBrowsers);
+v2Router.post(
+  "/browser/:id/execute",
+  authMiddleware(RateLimiterMode.Account),
+  executeBrowser,
+);
+v2Router.delete(
+  "/browser/:id",
+  authMiddleware(RateLimiterMode.Account),
+  stopBrowser,
+);
+v2Router.post(
+  "/scrape/:id/interact",
+  authMiddleware(RateLimiterMode.Account),
+  scrapeInteract,
+);
+v2Router.delete(
+  "/scrape/:id/interact",
+  authMiddleware(RateLimiterMode.Account),
+  stopScrapeInteract,
+);
+
+v2Router.post("/agent", authMiddleware(RateLimiterMode.Account), createAgent);
+v2Router.get("/agent", authMiddleware(RateLimiterMode.Account), listAgents);
+v2Router.get(
+  "/agent/:id",
+  authMiddleware(RateLimiterMode.Account),
+  agentStatus,
+);
+v2Router.delete(
+  "/agent/:id",
+  authMiddleware(RateLimiterMode.Account),
+  cancelAgent,
+);
+v2Router.get(
+  "/agent/:id/trace",
+  authMiddleware(RateLimiterMode.Account),
+  agentTrace,
+);
+v2Router.get(
+  "/agent/:id/snapshots/:snapshotId",
+  authMiddleware(RateLimiterMode.Account),
+  agentSnapshot,
+);
+
+v2Router.get(
+  "/search/developer",
+  authMiddleware(RateLimiterMode.Account),
+  searchDeveloper,
+);
+v2Router.post(
+  "/search/developer",
+  authMiddleware(RateLimiterMode.Account),
+  searchDeveloper,
+);
+v2Router.get("/search/gov", authMiddleware(RateLimiterMode.Account), searchGov);
+v2Router.post(
+  "/search/gov",
+  authMiddleware(RateLimiterMode.Account),
+  searchGov,
+);
+v2Router.get(
+  "/search/research/papers",
+  authMiddleware(RateLimiterMode.Account),
+  searchPapers,
+);
+v2Router.get(
+  "/search/research/papers/:id",
+  authMiddleware(RateLimiterMode.Account),
+  getPaper,
+);
+v2Router.get(
+  "/search/research/papers/:id/similar",
+  authMiddleware(RateLimiterMode.Account),
+  similarPapers,
+);
+v2Router.get(
+  "/search/research/proteins",
+  authMiddleware(RateLimiterMode.Account),
+  lookupProtein,
+);
+
+v2Router.get(
+  "/team/web-bot-auth",
+  authMiddleware(RateLimiterMode.Account),
+  getBot,
+);
+v2Router.put(
+  "/team/web-bot-auth",
+  authMiddleware(RateLimiterMode.Account),
+  putBot,
+);
+v2Router.delete(
+  "/team/web-bot-auth",
+  authMiddleware(RateLimiterMode.Account),
+  deleteBot,
+);
+v2Router.post(
+  "/team/web-bot-auth/verify",
+  authMiddleware(RateLimiterMode.Account),
+  verifyBot,
+);
+
+v2Router.get(
+  "/team/threat-protection",
+  authMiddleware(RateLimiterMode.Account),
+  getThreat,
+);
+v2Router.put(
+  "/team/threat-protection",
+  authMiddleware(RateLimiterMode.Account),
+  putThreat,
+);
+
+v2Router.post(
+  "/support/ask",
+  authMiddleware(RateLimiterMode.Account),
+  askSupport,
 );
 
 const retiredExtract: express.RequestHandler = (_req, res) => {
