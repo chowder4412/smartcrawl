@@ -1,9 +1,10 @@
 name: Self-hosted API safeguards
 on:
   push:
-    branches: [feat/production-hardening]
+    branches: [feat/production-hardening, feat/self-hosted-operations]
     paths:
       - apps/api/src/**
+      - apps/playwright-service-ts/**
       - .github/workflows/self-hosted-hardening.yml
   pull_request:
     branches: [main]
@@ -27,7 +28,7 @@ jobs:
       matrix:
         include:
           - profile: keyed
-            engine: fetch
+            engine: playwright
           - profile: regression
             engine: playwright
     runs-on: ubuntu-24.04
@@ -295,7 +296,7 @@ jobs:
           }
           wait_ready
           pnpm exec vitest run \
-            src/__tests__/snips/v2/access-control.test.ts \
+            src/__tests__/snips/v2/access-control.test.ts src/__tests__/snips/v2/monitoring.test.ts \
             src/services/__tests__/access-control.test.ts \
             src/controllers/v2/__tests__/parse-upload.test.ts \
             src/search/execute.test.ts src/search/operators.test.ts \

@@ -48,6 +48,16 @@ import {
 import type { RequestWithAuth } from "../controllers/v2/types";
 import { openRequest, resolveRequestContext, service } from "../service";
 
+import {
+  createMonitor,
+  listMonitors,
+  readMonitor,
+  updateMonitor,
+  deleteMonitor,
+  triggerMonitor,
+  listChecks,
+  readCheck,
+} from "../controllers/v2/platform/monitors";
 const rawBodyRecordSchema = z.record(z.string(), z.unknown());
 
 // Every v2 route opts in to hosted MCP rate-limit minimums; /v1 routes do not.
@@ -385,6 +395,43 @@ v2Router.get(
   "/team/token-usage/historical",
   authMiddleware(RateLimiterMode.Account),
   wrap(usageController("tokens", true)),
+);
+
+v2Router.post(
+  "/monitor",
+  authMiddleware(RateLimiterMode.Account),
+  createMonitor,
+);
+v2Router.get("/monitor", authMiddleware(RateLimiterMode.Account), listMonitors);
+v2Router.get(
+  "/monitor/:id",
+  authMiddleware(RateLimiterMode.Account),
+  readMonitor,
+);
+v2Router.patch(
+  "/monitor/:id",
+  authMiddleware(RateLimiterMode.Account),
+  updateMonitor,
+);
+v2Router.delete(
+  "/monitor/:id",
+  authMiddleware(RateLimiterMode.Account),
+  deleteMonitor,
+);
+v2Router.post(
+  "/monitor/:id/run",
+  authMiddleware(RateLimiterMode.Account),
+  triggerMonitor,
+);
+v2Router.get(
+  "/monitor/:id/checks",
+  authMiddleware(RateLimiterMode.Account),
+  listChecks,
+);
+v2Router.get(
+  "/monitor/:id/checks/:checkId",
+  authMiddleware(RateLimiterMode.Account),
+  readCheck,
 );
 
 const retiredExtract: express.RequestHandler = (_req, res) => {

@@ -51,6 +51,7 @@ import { initializeApiStartupDependencies } from "./lib/api-startup";
 import responseTime from "response-time";
 import { notFoundHandler } from "./lib/not-found";
 import { startRole } from "./main";
+import { startJobs, stopJobs } from "./controllers/v2/platform/jobs";
 
 declare global {
   var isProduction: boolean | undefined;
@@ -295,6 +296,7 @@ async function startServer(port = DEFAULT_PORT) {
       throw error;
     }
 
+    startJobs();
     logger.info(`Worker ${process.pid} listening on port ${port}`);
   });
 
@@ -335,6 +337,7 @@ async function startServer(port = DEFAULT_PORT) {
     for (const client of ws.getWss().clients) {
       client.close(1001, "Server shutdown");
     }
+    await stopJobs();
     const adminInternalClosed = new Promise<void>(resolve => {
       if (adminInternalServer) {
         adminInternalServer.close(() => {
