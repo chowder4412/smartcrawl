@@ -134,6 +134,7 @@ const configSchema = z.object({
   // External Services
   SMARTCRAWL_BROWSER_TOKEN: z.string().optional(),
   SMARTCRAWL_STORAGE_KEY: z.string().optional(),
+  SMARTCRAWL_RISK_FILE: emptyStringAsUndefined(z.string().trim().min(1)),
   SMARTCRAWL_INDEX_FILE: emptyStringAsUndefined(z.string().trim().min(1)),
   PLAYWRIGHT_MICROSERVICE_URL: z.string().optional(),
   HTML_TO_MARKDOWN_SERVICE_URL: z.string().optional(),

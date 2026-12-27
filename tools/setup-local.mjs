@@ -15,6 +15,7 @@ try {
   process.exit(1);
 }
 
+mkdirSync(join(directory, "catalog"), { mode: 0o755 });
 const random = () => randomBytes(32).toString("hex");
 const token = "sc-" + random();
 const registry = [{

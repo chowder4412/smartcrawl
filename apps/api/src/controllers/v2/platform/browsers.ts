@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { config } from "../../../config";
 import { seal, unseal } from "./secrets";
-import { key, db } from "./http";
-import { Failure, absent, endpoint, unsupported, url, uuid } from "./http";
+import { checkTargets } from "./threat";
+import { key, db, Failure, absent, endpoint, unsupported, url, uuid } from "./http";
 
 const profileName = z.string().trim().min(1).max(128);
 const create = z.strictObject({
@@ -88,6 +88,15 @@ function actions(raw: unknown) {
   return { actions: data.actions ?? parseCommands(data.code!), timeout: data.timeout };
 }
 
+async function authorizeNavigation(
+  team: string,
+  command: ReturnType<typeof actions>,
+  source?: string,
+) {
+  const links = command.actions.flatMap((a) => (a.type === "goto" ? [a.url] : []));
+  if (source) links.push(source);
+  if (links.length) await checkTargets(team, links);
+}
 async function call(team: string, op: string, args: object = {}) {
   const token = config.SMARTCRAWL_BROWSER_TOKEN;
   if (!config.PLAYWRIGHT_MICROSERVICE_URL || !token || token.length < 32)
@@ -123,9 +132,11 @@ export const listBrowsers = endpoint((req, team) =>
     status: z.enum(["active", "destroyed"]).optional().parse(req.query.status),
   }),
 );
-export const executeBrowser = endpoint((req, team) =>
-  call(team, "execute", { id: uuid.parse(req.params.id), ...actions(req.body) }),
-);
+export const executeBrowser = endpoint(async (req, team) => {
+  const command = actions(req.body);
+  await authorizeNavigation(team, command);
+  return call(team, "execute", { id: uuid.parse(req.params.id), ...command });
+});
 export const stopBrowser = endpoint((req, team) =>
   call(team, "stop", { id: uuid.parse(req.params.id) }),
 );
@@ -141,6 +152,7 @@ export const scrapeInteract = endpoint(async (req, team) => {
   if (!value) return absent();
   const source = unseal(scope, value);
   if (!source) return absent();
+  await authorizeNavigation(team, command, source);
   return call(team, "execute", { id: "scrape-" + id, source: url.parse(source), ...command });
 });
 export const stopScrapeInteract = endpoint((req, team) =>

@@ -84,6 +84,17 @@ import {
   similarPapers,
   lookupProtein,
 } from "../controllers/v2/platform/indexes";
+import {
+  getBot,
+  putBot,
+  deleteBot,
+  verifyBot,
+} from "../controllers/v2/platform/bot";
+import {
+  getThreat,
+  putThreat,
+  protectTargets,
+} from "../controllers/v2/platform/threat";
 const rawBodyRecordSchema = z.record(z.string(), z.unknown());
 
 // Every v2 route opts in to hosted MCP rate-limit minimums; /v1 routes do not.
@@ -243,6 +254,7 @@ v2Router.post(
     allowAgentManagedKey: true,
   }),
   restrictedOptionsCountryCheck,
+  protectTargets,
   openRequest("scrape", {
     units: 1,
     authorizeState: { mcpCredits: true },
@@ -262,6 +274,7 @@ v2Router.post(
   "/batch/scrape",
   authMiddleware(RateLimiterMode.Scrape, { allowAgentManagedKey: true }),
   restrictedOptionsCountryCheck,
+  protectTargets,
   openRequest("batchScrape", {
     authorizeState: { mcpCredits: true },
     blocklist: "none",
@@ -272,6 +285,7 @@ v2Router.post(
 v2Router.post(
   "/map",
   authMiddleware(RateLimiterMode.Map),
+  protectTargets,
   openRequest("map", {
     authorizeState: { mcpCredits: true },
   }),
@@ -282,6 +296,7 @@ v2Router.post(
   "/crawl",
   authMiddleware(RateLimiterMode.Crawl),
   restrictedOptionsCountryCheck,
+  protectTargets,
   openRequest("crawl", {
     authorizeState: { mcpCredits: true },
   }),
@@ -580,6 +595,38 @@ v2Router.get(
   "/search/research/proteins",
   authMiddleware(RateLimiterMode.Account),
   lookupProtein,
+);
+
+v2Router.get(
+  "/team/web-bot-auth",
+  authMiddleware(RateLimiterMode.Account),
+  getBot,
+);
+v2Router.put(
+  "/team/web-bot-auth",
+  authMiddleware(RateLimiterMode.Account),
+  putBot,
+);
+v2Router.delete(
+  "/team/web-bot-auth",
+  authMiddleware(RateLimiterMode.Account),
+  deleteBot,
+);
+v2Router.post(
+  "/team/web-bot-auth/verify",
+  authMiddleware(RateLimiterMode.Account),
+  verifyBot,
+);
+
+v2Router.get(
+  "/team/threat-protection",
+  authMiddleware(RateLimiterMode.Account),
+  getThreat,
+);
+v2Router.put(
+  "/team/threat-protection",
+  authMiddleware(RateLimiterMode.Account),
+  putThreat,
 );
 
 const retiredExtract: express.RequestHandler = (_req, res) => {

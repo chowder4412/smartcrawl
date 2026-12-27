@@ -280,6 +280,7 @@ jobs:
           path.write_text(json.dumps([
               team("TEST_API_KEY", teamId=str(env["TEST_TEAM_ID"]), concurrency=2, maxPages=10),
               team("TEST_OTHER_KEY"),
+              team("TEST_SETTINGS_KEY"),
               team("TEST_RATE_KEY", "TEST_ROTATION_KEY", requestsPerMinute=3),
           ]))
           with open(os.environ["GITHUB_ENV"], "a") as f:
@@ -307,6 +308,7 @@ jobs:
           wait_ready
           pnpm exec vitest run \
             src/__tests__/snips/v2/access-control.test.ts src/__tests__/snips/v2/monitoring.test.ts src/__tests__/snips/v2/browser-sessions.test.ts src/__tests__/snips/v2/agents.test.ts src/__tests__/snips/v2/indexes.test.ts \
+            src/__tests__/snips/v2/team-operations.test.ts src/controllers/v2/__tests__/directory.test.ts \
             src/services/__tests__/access-control.test.ts \
             src/controllers/v2/__tests__/parse-upload.test.ts \
             src/search/execute.test.ts src/search/operators.test.ts \
