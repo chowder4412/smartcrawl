@@ -115,12 +115,10 @@ const input = z.strictObject({
   origin: z.string().max(128).optional(),
   integration: z.string().max(128).optional(),
 });
-const patch = input
-  .partial()
-  .extend({
-    retentionDays: z.int().min(1).max(365).optional(),
-    status: z.enum(["paused", "active"]).optional(),
-  });
+const patch = input.partial().extend({
+  retentionDays: z.int().min(1).max(365).optional(),
+  status: z.enum(["paused", "active"]).optional(),
+});
 const summary = z.object({
   totalPages: z.number(),
   new: z.number(),

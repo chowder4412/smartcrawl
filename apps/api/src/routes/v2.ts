@@ -76,6 +76,14 @@ import {
   agentTrace,
   agentSnapshot,
 } from "../controllers/v2/platform/agents";
+import {
+  searchDeveloper,
+  searchGov,
+  searchPapers,
+  getPaper,
+  similarPapers,
+  lookupProtein,
+} from "../controllers/v2/platform/indexes";
 const rawBodyRecordSchema = z.record(z.string(), z.unknown());
 
 // Every v2 route opts in to hosted MCP rate-limit minimums; /v1 routes do not.
@@ -535,6 +543,43 @@ v2Router.get(
   "/agent/:id/snapshots/:snapshotId",
   authMiddleware(RateLimiterMode.Account),
   agentSnapshot,
+);
+
+v2Router.get(
+  "/search/developer",
+  authMiddleware(RateLimiterMode.Account),
+  searchDeveloper,
+);
+v2Router.post(
+  "/search/developer",
+  authMiddleware(RateLimiterMode.Account),
+  searchDeveloper,
+);
+v2Router.get("/search/gov", authMiddleware(RateLimiterMode.Account), searchGov);
+v2Router.post(
+  "/search/gov",
+  authMiddleware(RateLimiterMode.Account),
+  searchGov,
+);
+v2Router.get(
+  "/search/research/papers",
+  authMiddleware(RateLimiterMode.Account),
+  searchPapers,
+);
+v2Router.get(
+  "/search/research/papers/:id",
+  authMiddleware(RateLimiterMode.Account),
+  getPaper,
+);
+v2Router.get(
+  "/search/research/papers/:id/similar",
+  authMiddleware(RateLimiterMode.Account),
+  similarPapers,
+);
+v2Router.get(
+  "/search/research/proteins",
+  authMiddleware(RateLimiterMode.Account),
+  lookupProtein,
 );
 
 const retiredExtract: express.RequestHandler = (_req, res) => {

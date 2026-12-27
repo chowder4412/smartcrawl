@@ -1,0 +1,59 @@
+{
+  "developer": [
+    {
+      "id": "doc-1",
+      "type": "readme",
+      "repo": "demo/queue",
+      "url": "https://example.org/readme",
+      "title": "Work queues",
+      "text": "Queue workers may retry interrupted jobs.",
+      "language": "TypeScript",
+      "license": "MIT",
+      "stars": 4
+    }
+  ],
+  "government": [
+    {
+      "id": "notice",
+      "url": "https://example.org/notice",
+      "title": "Council minutes",
+      "text": "The council discussed a reading room.",
+      "jurisdiction": "demo"
+    }
+  ],
+  "papers": [
+    {
+      "paperId": "item-A",
+      "title": "Queue retry",
+      "abstract": "Workers and queues",
+      "text": "Retries in shared job queues.",
+      "authors": [
+        "Author One"
+      ],
+      "createdDate": "2020-05-10",
+      "references": [
+        "item-B"
+      ]
+    },
+    {
+      "paperId": "item-B",
+      "title": "Queue scheduling",
+      "abstract": "Workers can share jobs."
+    }
+  ],
+  "proteins": {
+    "release": "demo",
+    "records": [
+      {
+        "accession": "TEST001",
+        "entryName": "EXAMPLE",
+        "name": "Fictional entry",
+        "organism": "Example",
+        "synonyms": [
+          "demo"
+        ],
+        "url": "https://example.org/record"
+      }
+    ]
+  }
+}

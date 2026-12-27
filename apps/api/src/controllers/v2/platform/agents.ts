@@ -191,7 +191,7 @@ export const agentSnapshot = endpoint(async (req, team) => {
   return { success: true, id: r.id, snapshotId: r.snapshotId, snapshot: JSON.stringify(r.data) };
 });
 
-type CollectedPage={url:string;markdown:string;truncated:boolean};
+type CollectedPage = { url: string; markdown: string; truncated: boolean };
 async function infer(
   team: string,
   opts: Run["options"],
@@ -237,7 +237,7 @@ export async function runAgent(team: string, id: string) {
       urls = search.data.web.map((x) => x.url).filter((x) => url.safeParse(x).success);
     }
     if (!urls.length) throw new Error("No results");
-    const pages:CollectedPage[] = [];
+    const pages: CollectedPage[] = [];
     for (const link of urls.slice(0, Math.min(5, opts.maxCredits))) {
       const next = { ...r, creditsUsed: r.creditsUsed + 1 };
       if (!(await replace(team, r, next))) return;

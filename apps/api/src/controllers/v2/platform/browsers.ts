@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { config } from "../../../config";
-import { service } from "../../../service";
+import { seal, unseal } from "./secrets";
+import { key, db } from "./http";
 import { Failure, absent, endpoint, unsupported, url, uuid } from "./http";
 
 const profileName = z.string().trim().min(1).max(128);
@@ -135,19 +136,26 @@ export const deleteProfile = endpoint((req, team) =>
 export const scrapeInteract = endpoint(async (req, team) => {
   const id = uuid.parse(req.params.id);
   const command = actions(req.body);
-  const owner = await service.modules.jobStore.owner(id, "scrape");
-  if (
-    !owner ||
-    (owner.expiresAtMs !== undefined && Date.now() >= owner.expiresAtMs) ||
-    !(owner.matchesTeam ? owner.matchesTeam(team) : owner.teamId === team)
-  )
-    return absent();
-  const stored = await service.modules.jobStore.read(id, "scrape");
-  const meta = stored?.document?.metadata;
-  const source = meta?.sourceURL ?? meta?.url;
+  const scope = key(team, "handoff:" + id);
+  const value = await db().get(scope);
+  if (!value) return absent();
+  const source = unseal(scope, value);
   if (!source) return absent();
   return call(team, "execute", { id: "scrape-" + id, source: url.parse(source), ...command });
 });
 export const stopScrapeInteract = endpoint((req, team) =>
   call(team, "stop", { id: "scrape-" + uuid.parse(req.params.id) }),
 );
+
+// A synchronous scrape may bypass the durable job store. Retain only a short-lived,
+// encrypted URL, scoped to the team which actually received the scrape response.
+export async function rememberHandoff(team: string, id: string, link: string) {
+  if (
+    !config.SMARTCRAWL_BROWSER_TOKEN ||
+    !config.SMARTCRAWL_STORAGE_KEY ||
+    !url.safeParse(link).success
+  )
+    return;
+  const scope = key(team, "handoff:" + id);
+  await db().set(scope, seal(scope, link), "EX", 900);
+}
