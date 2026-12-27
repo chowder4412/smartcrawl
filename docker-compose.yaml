@@ -12,8 +12,12 @@ x-common-service: &common-service
       hard: 65535
   networks:
     - backend
-  extra_hosts:
-    - "host.docker.internal:host-gateway"
+    - browser
+  restart: unless-stopped
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
   logging:
     driver: "json-file"
     options:
@@ -23,11 +27,11 @@ x-common-service: &common-service
 
 x-common-env: &common-env
   LOCAL_USAGE_METERING: ${LOCAL_USAGE_METERING:-false}
-  REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-  REDIS_RATE_LIMIT_URL: ${REDIS_RATE_LIMIT_URL:-${REDIS_URL:-redis://redis:6379}}
+  REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:?Run node tools/setup-local.mjs}@redis:6379}
+  REDIS_RATE_LIMIT_URL: ${REDIS_RATE_LIMIT_URL:-${REDIS_URL:-redis://:${REDIS_PASSWORD:?Run node tools/setup-local.mjs}@redis:6379}}
   PLAYWRIGHT_MICROSERVICE_URL: ${PLAYWRIGHT_MICROSERVICE_URL:-http://playwright-service:3000/scrape}
   POSTGRES_USER: ${POSTGRES_USER:-postgres}
-  POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+  POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the private env file}"
   POSTGRES_DB: ${POSTGRES_DB:-postgres}
   POSTGRES_HOST: ${POSTGRES_HOST:-nuq-postgres}
   POSTGRES_PORT: ${POSTGRES_PORT:-5432}
@@ -35,22 +39,21 @@ x-common-env: &common-env
   CRAWL_CONCURRENT_REQUESTS: ${CRAWL_CONCURRENT_REQUESTS:-10}
   MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-5}
   BROWSER_POOL_SIZE: ${BROWSER_POOL_SIZE:-5}
-  OPENAI_API_KEY: ${OPENAI_API_KEY}
-  OPENAI_BASE_URL: ${OPENAI_BASE_URL}
-  MODEL_NAME: ${MODEL_NAME}
-  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL}
-  BULL_AUTH_KEY: ${BULL_AUTH_KEY}
-  TEST_API_KEY: ${TEST_API_KEY}
-  SELF_HOSTED_WEBHOOK_URL: ${SELF_HOSTED_WEBHOOK_URL}
-  LOGGING_LEVEL: ${LOGGING_LEVEL}
-  PROXY_SERVER: ${PROXY_SERVER}
-  PROXY_USERNAME: ${PROXY_USERNAME}
-  PROXY_PASSWORD: ${PROXY_PASSWORD}
-  SEARXNG_ENDPOINT: ${SEARXNG_ENDPOINT}
-  SEARXNG_ENGINES: ${SEARXNG_ENGINES}
-  SEARXNG_CATEGORIES: ${SEARXNG_CATEGORIES}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  MODEL_NAME: ${MODEL_NAME:-}
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+  BULL_AUTH_KEY: ${BULL_AUTH_KEY:-}
+  SELF_HOSTED_WEBHOOK_URL: ${SELF_HOSTED_WEBHOOK_URL:-}
+  LOGGING_LEVEL: ${LOGGING_LEVEL:-}
+  PROXY_SERVER: ${PROXY_SERVER:-}
+  PROXY_USERNAME: ${PROXY_USERNAME:-}
+  PROXY_PASSWORD: ${PROXY_PASSWORD:-}
+  SEARXNG_ENDPOINT: ${SEARXNG_ENDPOINT:-}
+  SEARXNG_ENGINES: ${SEARXNG_ENGINES:-}
+  SEARXNG_CATEGORIES: ${SEARXNG_CATEGORIES:-}
   # Set NUQ_BACKEND=fdb to run the queue on FoundationDB instead of Postgres
-  NUQ_BACKEND: ${NUQ_BACKEND}
+  NUQ_BACKEND: ${NUQ_BACKEND:-}
   FDB_CLUSTER_FILE: ${NUQ_BACKEND:+/var/fdb/fdb.cluster}
 
 services:
@@ -61,15 +64,17 @@ services:
     build: apps/playwright-service-ts
     environment:
       PORT: 3000
-      PROXY_SERVER: ${PROXY_SERVER}
-      PROXY_USERNAME: ${PROXY_USERNAME}
-      PROXY_PASSWORD: ${PROXY_PASSWORD}
-      ALLOW_LOCAL_WEBHOOKS: ${ALLOW_LOCAL_WEBHOOKS}
-      BLOCK_MEDIA: ${BLOCK_MEDIA}
+      PROXY_SERVER: ${PROXY_SERVER:-}
+      PROXY_USERNAME: ${PROXY_USERNAME:-}
+      PROXY_PASSWORD: ${PROXY_PASSWORD:-}
+      ALLOW_LOCAL_WEBHOOKS: "false"
+      BLOCK_MEDIA: ${BLOCK_MEDIA:-}
       # Configure maximum concurrent pages for Playwright browser instances
       MAX_CONCURRENT_PAGES: ${CRAWL_CONCURRENT_REQUESTS:-10}
     networks:
-      - backend
+      - browser
+    restart: unless-stopped
+    init: true
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -94,12 +99,24 @@ services:
       HOST: "0.0.0.0"
       PORT: ${INTERNAL_PORT:-3002}
       WORKER_PORT: ${WORKER_PORT:-3005}
-      NUQ_RABBITMQ_URL: amqp://rabbitmq:5672
+      NUQ_RABBITMQ_URL: amqp://smartcrawl:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in the private env file}@rabbitmq:5672
+      SMARTCRAWL_API_KEYS_FILE: /run/secrets/teams.json
+      PARSE_UPLOAD_REF_SECRET: ${PARSE_UPLOAD_REF_SECRET:?Configure a private upload secret}
+      PARSE_UPLOAD_PUBLIC_BASE_URL: ${PARSE_UPLOAD_PUBLIC_BASE_URL:-http://127.0.0.1:${PORT:-3002}}
+      ALLOW_LOCAL_WEBHOOKS: "false"
       HARNESS_STARTUP_TIMEOUT_MS: ${HARNESS_STARTUP_TIMEOUT_MS:-60000}
-      ENV: local
+      ENV: production
+      IS_PRODUCTION: "true"
+    stop_grace_period: 90s
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 3 http://127.0.0.1:$$PORT/health/readiness > /dev/null"]
+      start_period: 60s
+      interval: 10s
+      timeout: 5s
+      retries: 3
     depends_on:
       redis:
-        condition: service_started
+        condition: service_healthy
       playwright-service:
         condition: service_started
       rabbitmq:
@@ -110,9 +127,15 @@ services:
         condition: service_healthy
         required: false
     ports:
-      - "${PORT:-3002}:${INTERNAL_PORT:-3002}"
+      - "127.0.0.1:${PORT:-3002}:${INTERNAL_PORT:-3002}"
     volumes:
       - fdb-cluster-file:/var/fdb:ro
+      - type: bind
+        source: ./_local/deployment/teams.json
+        target: /run/secrets/teams.json
+        read_only: true
+        bind:
+          create_host_path: false
     command: node dist/src/harness.js --start-docker
     # Resource limits for Docker Compose (not Swarm)
     # Increase if you have more CPU cores/RAM available
@@ -129,7 +152,17 @@ services:
 
     networks:
       - backend
-    command: redis-server --bind 0.0.0.0
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Configure a private Redis password}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Configure a private Redis password}"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
     logging:
       driver: "json-file"
       options:
@@ -138,7 +171,14 @@ services:
         compress: "true"
 
   rabbitmq:
-    image: rabbitmq:3-management
+    image: rabbitmq:4-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: smartcrawl
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set a private RabbitMQ password}
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
     networks:
       - backend
     command: rabbitmq-server
@@ -160,9 +200,12 @@ services:
     # comment out the build: statement and uncomment the image: statement
     # image: ghcr.io/chowder4412/nuq-postgres:latest
     build: apps/nuq-postgres
+    restart: unless-stopped
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the private env file}
       POSTGRES_DB: ${POSTGRES_DB:-postgres}
     healthcheck:
       test:
@@ -188,6 +231,7 @@ services:
   # fdb-cluster-file volume. Replaces nuq-postgres once stable.
   foundationdb:
     image: foundationdb/foundationdb:7.3.63
+    profiles: ["fdb"]
     environment:
       FDB_NETWORKING_MODE: container
       FDB_COORDINATOR_PORT: 4500
@@ -206,6 +250,7 @@ services:
   # one-shot: creates the database on first boot (no-op afterwards)
   foundationdb-init:
     image: foundationdb/foundationdb:7.3.63
+    profiles: ["fdb"]
     depends_on:
       - foundationdb
     entrypoint:
@@ -219,9 +264,15 @@ services:
     restart: "no"
 
 networks:
+  browser:
+    driver: bridge
   backend:
     driver: bridge
+    internal: true
 
 volumes:
+  redis-data:
+  rabbit-data:
+  postgres-data:
   fdb-data:
   fdb-cluster-file:

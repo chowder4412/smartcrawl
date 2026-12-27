@@ -1,0 +1,70 @@
+name: Self-hosted Compose smoke test
+on:
+  push:
+    branches: [feat/production-hardening]
+    paths:
+      - docker-compose.yaml
+      - apps/api/Dockerfile
+      - apps/playwright-service-ts/Dockerfile
+      - tools/setup-local.mjs
+      - .github/workflows/compose-smoke.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - docker-compose.yaml
+      - apps/api/Dockerfile
+      - apps/playwright-service-ts/Dockerfile
+      - tools/setup-local.mjs
+      - .github/workflows/compose-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      COMPOSE_ENV_FILES: _local/deployment/compose.env
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Provision isolated test secrets
+        run: |
+          node tools/setup-local.mjs
+          cd _local/deployment
+          echo "::add-mask::$(cat api-key)"
+          while IFS='=' read -r name value; do echo "::add-mask::$value"; done < compose.env
+          sha256sum api-key compose.env teams.json > "$RUNNER_TEMP/digests"
+          if node ../../tools/setup-local.mjs; then exit 1; fi
+          sha256sum --check "$RUNNER_TEMP/digests"
+      - name: Validate and build
+        run: |
+          docker compose config --quiet
+          docker compose build
+      - name: Boot the production configuration
+        run: docker compose up -d --wait --wait-timeout 240
+      - name: Verify the API boundary and job dependencies
+        run: |
+          set -euo pipefail
+          api=http://127.0.0.1:3002
+          token=$(cat _local/deployment/api-key)
+          test "$(docker compose port api 3002)" = 127.0.0.1:3002
+          test "$(docker compose exec -T api id -u)" != 0
+          curl -fsS "$api/health/readiness"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/v2/concurrency-check")" = 401
+          curl -fsS -H "Authorization: Bearer $token" "$api/v2/concurrency-check" | jq -e '.success and .maxConcurrency == 5'
+          curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"url":"https://example.com","formats":["markdown"]}' --max-time 90 "$api/v2/scrape" \
+            | jq -e '.success and (.data.markdown | contains("Example Domain"))'
+          docker compose restart redis
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 2 --max-time 4 "$api/health/readiness"
+          curl -fsS -H "Authorization: Bearer $token" --max-time 10 "$api/v2/concurrency-check" | jq -e '.success'
+      - name: Diagnose startup
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=60 api
+      - name: Shut down test containers
+        if: always()
+        run: docker compose down --timeout 20

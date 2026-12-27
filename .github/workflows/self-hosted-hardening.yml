@@ -2,6 +2,8 @@ name: Self-hosted API safeguards
 on:
   push:
     branches: [feat/production-hardening]
+    paths:
+      - apps/api/src/**
   pull_request:
     branches: [main]
     paths:

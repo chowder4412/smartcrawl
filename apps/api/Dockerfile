@@ -141,4 +141,5 @@ COPY --from=go-build /app/sharedLibs/go-html-to-md/libhtml-to-markdown.so ./shar
 
 RUN node -e 'const fs = require("fs"); for (const p of ["dist/src/harness.js", "dist/src/controllers/v2/crawl-status.js", "sharedLibs/go-html-to-md/libhtml-to-markdown.so", "BUILD_SHA"]) { if (!fs.statSync(p).size) throw new Error(`${p} missing or empty`); } if (fs.existsSync("native/target")) throw new Error("native/target must not exist in runtime image"); const native = require("@smartcrawl/smartcrawl-rs"); if (typeof native.transformHtml !== "function") throw new Error("native binding missing transformHtml");'
 
+USER node
 CMD ["node", "dist/src/harness.js", "--start-docker"]
