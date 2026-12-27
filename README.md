@@ -13,12 +13,13 @@ Smartcrawl turns web pages into Markdown, HTML, and structured data. Scrape one 
 
 ## Run the API
 
-With Docker Compose installed and the Docker engine running, clone the repository and start the services.
+For a fresh installation, use Node.js 22 and a running Docker Compose environment. If you already have data or credentials, read the [migration notes](SELF_HOST.md#upgrade-an-existing-installation) first.
 
 ```sh
 git clone https://github.com/chowder4412/smartcrawl.git
 cd smartcrawl
-docker compose up --build -d
+node tools/setup-local.mjs
+docker compose --env-file _local/deployment/compose.env up --build -d --wait
 ```
 
 The first build compiles the API and its native dependencies. When the services are ready, check the API at [http://localhost:3002](http://localhost:3002).
@@ -34,7 +35,22 @@ curl http://localhost:3002/
 }
 ```
 
-The default local setup accepts requests without an API key. Keep it on a trusted network. See [the self-hosting guide](SELF_HOST.md) for configuration, browser workers, authentication, and deployment guidance.
+The root and health endpoints are public. The API requires a team key. The setup script creates private files in `_local/deployment` and refuses to replace them. Skip the setup script on subsequent starts.
+
+Load the key for the current shell before using the examples or SDKs. In PowerShell, run
+
+```powershell
+$env:SMARTCRAWL_API_KEY = (Get-Content -Raw _local/deployment/api-key).Trim()
+Invoke-RestMethod http://127.0.0.1:3002/v2/concurrency-check -Headers @{ Authorization = "Bearer $env:SMARTCRAWL_API_KEY" }
+```
+
+In a POSIX shell, run
+
+```sh
+export SMARTCRAWL_API_KEY="$(cat _local/deployment/api-key)"
+```
+
+Keep these credentials private. Read [the self-hosting guide](SELF_HOST.md) before exposing the API to other machines.
 
 ## API examples
 
@@ -42,6 +58,7 @@ The default local setup accepts requests without an API key. Keep it on a truste
 
 ```sh
 curl -X POST http://localhost:3002/v2/scrape \
+  -H "Authorization: Bearer $SMARTCRAWL_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"url":"https://example.com","formats":["markdown"]}'
 ```
@@ -52,6 +69,7 @@ Read the page text from `data.markdown` in the response.
 
 ```sh
 curl -X POST http://localhost:3002/v2/map \
+  -H "Authorization: Bearer $SMARTCRAWL_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"url":"https://example.com","limit":20}'
 ```
@@ -60,6 +78,7 @@ curl -X POST http://localhost:3002/v2/map \
 
 ```sh
 curl -X POST http://localhost:3002/v2/crawl \
+  -H "Authorization: Bearer $SMARTCRAWL_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"url":"https://example.com","limit":5,"scrapeOptions":{"formats":["markdown"]}}'
 ```
@@ -68,7 +87,7 @@ Use the returned job ID to check progress with `GET /v2/crawl/{id}`. For more re
 
 ## SDKs
 
-Use the packages in this checkout. The clients default to `http://localhost:3002`. If your server requires authentication, pass its key to the client or set `SMARTCRAWL_API_KEY` for the Python and JavaScript SDKs.
+Use the packages in this checkout. The clients default to `http://localhost:3002`. Pass your team key to the client or set `SMARTCRAWL_API_KEY` for the Python and JavaScript SDKs.
 
 ### Python
 

@@ -49,7 +49,7 @@ These steps install locked JavaScript dependencies for the selected clients, com
 
 ## Verification
 
-Run the self-hosted server tests from `apps/api` using the project harness and its normal test services.
+Run the self-hosted server tests from `apps/api` using the [loopback test configuration](../CONTRIBUTING.md#set-up-api-development) and its normal test services. In a keyed setup the CLI and SDKs need `SMARTCRAWL_API_KEY`. Keep the key in the client environment.
 
 ```sh
 pnpm harness pnpm exec vitest run src/__tests__/snips/v2/self-hosted-platform.test.ts

@@ -294,7 +294,12 @@ jobs:
             curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$@"
           }
           wait_ready
-          pnpm exec vitest run src/__tests__/snips/v2/access-control.test.ts src/services/__tests__/access-control.test.ts src/controllers/v2/__tests__/parse-upload.test.ts src/search/execute.test.ts src/search/operators.test.ts src/search/providers.test.ts src/search/v2/index.test.ts
+          pnpm exec vitest run \
+            src/__tests__/snips/v2/access-control.test.ts \
+            src/services/__tests__/access-control.test.ts \
+            src/controllers/v2/__tests__/parse-upload.test.ts \
+            src/search/execute.test.ts src/search/operators.test.ts \
+            src/search/providers.test.ts src/search/v2/index.test.ts
           docker pause postgres
           sleep 2
           test "$(status "$api/health/liveness")" = 200
@@ -312,6 +317,15 @@ jobs:
           SH
           pnpm harness bash "$RUNNER_TEMP/check.sh"
 
+      - name: Check service contracts with the native module
+        if: matrix.profile == 'keyed' && !cancelled()
+        working-directory: apps/api
+        run: |
+          pnpm exec vitest run \
+            src/service/modules.test.ts src/service/billing.test.ts \
+            src/service/job-store.test.ts src/service/http.test.ts \
+            src/service/env.test.ts src/service/routes.test.ts \
+            src/service/service.test.ts
       - name: Verify API types
         if: matrix.profile == 'keyed' && !cancelled()
         working-directory: apps/api
