@@ -530,7 +530,7 @@ async function startNuqPostgresContainer(
   logger.info(`Starting PostgreSQL container: ${containerName}`);
   const start = execForward(
     `${runtime}@start`,
-    `${runtime} run -d --name ${containerName} -p 5432:5432 -e POSTGRES_PASSWORD=${shellEscape(POSTGRES_PASSWORD)} -e POSTGRES_USER=${shellEscape(POSTGRES_USER)} -e POSTGRES_DB=${shellEscape(POSTGRES_DB)} smartcrawl-nuq-postgres:latest`,
+    `${runtime} run -d --name ${containerName} -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=${shellEscape(POSTGRES_PASSWORD)} -e POSTGRES_USER=${shellEscape(POSTGRES_USER)} -e POSTGRES_DB=${shellEscape(POSTGRES_DB)} smartcrawl-nuq-postgres:latest`,
   );
   await start.promise;
   logger.success(`PostgreSQL container started: ${containerName}`);
@@ -649,7 +649,7 @@ async function startNuqRabbitMQContainer(
   logger.info(`Starting RabbitMQ container: ${containerName}`);
   const start = execForward(
     `${runtime}@start`,
-    `${runtime} run -d --name ${containerName} -p 5672:5672 -p 15672:15672 rabbitmq:3-management`,
+    `${runtime} run -d --name ${containerName} -p 127.0.0.1:5672:5672 -p 127.0.0.1:15672:15672 rabbitmq:3-management`,
   );
   await start.promise;
   logger.success(`RabbitMQ container started: ${containerName}`);
@@ -797,7 +797,7 @@ async function setupFdb(): Promise<Services["fdb"]> {
 
   const start = execForward(
     `${runtime}@start`,
-    `${runtime} run -d --name ${containerName} -p 4500:4500 -e FDB_NETWORKING_MODE=host ${FDB_IMAGE}`,
+    `${runtime} run -d --name ${containerName} -p 127.0.0.1:4500:4500 -e FDB_NETWORKING_MODE=host ${FDB_IMAGE}`,
   );
   await start.promise;
 

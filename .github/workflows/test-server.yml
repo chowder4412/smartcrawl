@@ -45,7 +45,8 @@ jobs:
         ports:
           - 5672:5672
     env:
-      HOST: 0.0.0.0
+      HOST: 127.0.0.1
+      SMARTCRAWL_ALLOW_UNAUTHENTICATED: "true"
       TEST_SUITE_SELF_HOSTED: true
       TEST_SUITE_WEBSITE: http://127.0.0.1:4321
       TEST_API_KEY: test

@@ -231,7 +231,6 @@ v2Router.post(
   "/map",
   authMiddleware(RateLimiterMode.Map),
   openRequest("map", {
-    units: 1,
     authorizeState: { mcpCredits: true },
   }),
   wrap(mapController),
