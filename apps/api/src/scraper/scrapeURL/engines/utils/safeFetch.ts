@@ -1,6 +1,6 @@
 import { Socket } from "node:net";
 import { config } from "../../../../config";
-import { Agent, interceptors, ProxyAgent } from "undici";
+import { Agent, ProxyAgent } from "undici";
 import type { Dispatcher } from "undici";
 import { CookieJar } from "tough-cookie";
 import { cookie } from "http-cookie-agent/undici";
@@ -105,11 +105,9 @@ function createBaseAgent(skipTlsVerification: boolean) {
         },
       });
 
-  // Add redirect interceptor for handling redirects
-  return baseAgent.compose(
-    rejectPrivateIPLiteralTargets,
-    interceptors.redirect({ maxRedirections: 5000 }),
-  );
+  // The caller handles redirects so it can check each new authority.
+  return baseAgent.compose(rejectPrivateIPLiteralTargets);
+
 }
 
 function attachSecurityCheck(agent: Dispatcher) {

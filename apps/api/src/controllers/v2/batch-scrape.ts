@@ -1,3 +1,4 @@
+import {targetPolicies} from "./platform/threat";
 import type { Response } from "express";
 import { rememberJob } from "./local-activity";
 import { v7 as uuidv7 } from "uuid";
@@ -109,6 +110,8 @@ export async function batchScrapeController(
         concurrencyLimit: req.acuc?.concurrency_limit,
         rateLimitMultiplier: req.acuc?.rate_limit_multiplier,
       });
+  const targetRules=targetPolicies.get(req);
+  if(targetRules)ctx.localTargetPolicy=targetRules;
   req.ctx = ctx;
 
   const logger = _logger.child({

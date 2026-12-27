@@ -1,3 +1,4 @@
+import {targetPolicies} from "./platform/threat";
 import {rememberHandoff} from "./platform/browsers";
 import type { Response } from "express";
 import { rememberJob } from "./local-activity";
@@ -122,6 +123,8 @@ export async function scrapeController(
             concurrencyLimit: req.acuc?.concurrency_limit,
             rateLimitMultiplier: req.acuc?.rate_limit_multiplier,
           });
+      const targetRules=targetPolicies.get(req);
+      if(targetRules)ctx.localTargetPolicy=targetRules;
       req.ctx = ctx;
 
       const shouldBill = agentInterop?.shouldBill ?? true;

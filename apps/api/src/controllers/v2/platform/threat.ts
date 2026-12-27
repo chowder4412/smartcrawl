@@ -1,3 +1,4 @@
+import {withTargets} from "../../../lib/outbound";
 import type { RequestHandler } from "express";
 import { z } from "zod";
 import { db, endpoint, Failure, key, now } from "./http";
@@ -97,6 +98,7 @@ export const protectTargets: RequestHandler = async (req, res, next) => {
     );
     if (rules) targetPolicies.set(req, rules);
     delete body.threatProtection;
+    return withTargets(rules,()=>next());
   } catch (err) {
     const e =
       err instanceof Failure
@@ -109,5 +111,4 @@ export const protectTargets: RequestHandler = async (req, res, next) => {
       .json({ success: false, code: e.code, error: e.message });
     return;
   }
-  next();
 };

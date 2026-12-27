@@ -1,3 +1,4 @@
+import { browserRules } from "../../../../lib/outbound";
 import { z } from "zod";
 import { config } from "../../../../config";
 import type { EngineScrapeResult } from "..";
@@ -29,6 +30,7 @@ export async function scrapeURLWithPlaywright(
       "Content-Type": "application/json",
     },
     body: {
+      targetRules: await browserRules(),
       url: meta.rewrittenUrl ?? meta.url,
       wait_after_load: waitAfterLoad,
       check_selector: checkSelector,

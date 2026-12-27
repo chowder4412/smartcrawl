@@ -1,3 +1,4 @@
+import {guardedFetch} from "../../../../lib/outbound";
 import { fetch as undiciFetch } from "undici";
 import { z } from "zod";
 import type { EngineScrapeResult } from "..";
@@ -365,9 +366,8 @@ export async function scrapeURLWithFetch(
         meta.options.headers,
         meta.options.formats,
       );
-      const x = await undiciFetch(meta.rewrittenUrl ?? meta.url, {
+      const x = await guardedFetch(meta.rewrittenUrl ?? meta.url, {
         dispatcher: getSecureDispatcher(meta.options.skipTlsVerification),
-        redirect: "follow",
         headers: requestHeaders,
         signal: meta.abort.asSignal(),
       });

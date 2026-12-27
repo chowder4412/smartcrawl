@@ -1,3 +1,4 @@
+import type {Rules} from "./policy";
 import type { Express } from "express";
 import type { BrowserContext, Page } from "playwright";
 import {
@@ -19,6 +20,7 @@ type Options = {
   profile?: { name: string; saveChanges: boolean };
 };
 type Session = {
+  policy:string;
   id: string;
   team: string;
   options: Options;
@@ -168,7 +170,7 @@ async function run(page: Page, actions: Action[], safe: (url: string) => Promise
 
 export function mountSessions(
   app: Express,
-  create: (state?: State) => Promise<{ context: BrowserContext }>,
+  create: (state?: State, rules?:Rules) => Promise<{ context: BrowserContext }>,
   safe: (url: string) => Promise<void>,
   max: number,
 ) {
@@ -228,6 +230,7 @@ export function mountSessions(
     }
     if (typeof id !== "string" || !id) return res.sendStatus(400);
     let s = sessions.get(id);
+    const policy=JSON.stringify(req.body.targetRules??null);
     if (s && (s.team !== team || s.closing || current(s) <= Date.now())) return res.sendStatus(404);
     if (s?.busy || locks.has(id)) return res.sendStatus(409);
     if (op === "stop") {
@@ -238,6 +241,10 @@ export function mountSessions(
         sessionDurationMs: Date.now() - s.started,
         creditsBilled: 0,
       });
+    }
+    if(s&&s.policy!==policy){
+      await close(s,false);
+      return res.sendStatus(409);
     }
     if (!s && (op === "create" || (op === "execute" && source))) {
       const pending = [...locks.values()].filter((l) => l.team === team);
@@ -255,7 +262,7 @@ export function mountSessions(
         const profile = options?.profile
           ? await load(team, file(team, options.profile.name))
           : undefined;
-        context = (await create(profile?.state)).context;
+        context = (await create(profile?.state,req.body.targetRules)).context;
         const page = await context.newPage();
         context.on("page", (p) => {
           if (p !== page) void p.close().catch(() => {});
@@ -266,6 +273,7 @@ export function mountSessions(
           await page.goto(source, { waitUntil: "domcontentloaded" });
         }
         s = {
+          policy,
           id,
           team,
           context,

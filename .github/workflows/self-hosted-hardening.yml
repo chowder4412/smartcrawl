@@ -282,6 +282,7 @@ jobs:
               team("TEST_OTHER_KEY"),
               team("TEST_SETTINGS_KEY"),
               team("TEST_POLICY_KEY"),
+              team("TEST_EGRESS_KEY"),
               team("TEST_RATE_KEY", "TEST_ROTATION_KEY", requestsPerMinute=3),
           ]))
           with open(os.environ["GITHUB_ENV"], "a") as f:
@@ -311,6 +312,7 @@ jobs:
             src/__tests__/snips/v2/access-control.test.ts src/__tests__/snips/v2/monitoring.test.ts src/__tests__/snips/v2/browser-sessions.test.ts src/__tests__/snips/v2/agents.test.ts src/__tests__/snips/v2/indexes.test.ts \
             src/__tests__/snips/v2/support.test.ts src/__tests__/snips/v2/team-operations.test.ts src/controllers/v2/__tests__/directory.test.ts \
             src/__tests__/snips/v2/catalog-and-policy.test.ts src/lib/__tests__/target-policy.test.ts \
+            src/__tests__/snips/v2/egress.test.ts src/lib/__tests__/outbound.test.ts \
             src/services/__tests__/access-control.test.ts \
             src/controllers/v2/__tests__/parse-upload.test.ts \
             src/search/execute.test.ts src/search/operators.test.ts \

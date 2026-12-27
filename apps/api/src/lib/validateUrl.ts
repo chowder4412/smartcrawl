@@ -1,4 +1,4 @@
-import { fetch as undiciFetch } from "undici";
+import {guardedFetch} from "./outbound";
 import { getSecureDispatcher } from "../scraper/scrapeURL/engines/utils/safeFetch";
 import { loadMock } from "../scraper/scrapeURL/lib/mock";
 
@@ -227,9 +227,8 @@ export async function resolveRedirects(
       : AbortSignal.timeout(2000);
 
     try {
-      const response = await undiciFetch(targetUrl, {
+      const response = await guardedFetch(targetUrl, {
         method,
-        redirect: "follow",
         dispatcher,
         signal,
       });

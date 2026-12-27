@@ -1,3 +1,4 @@
+import {browserRules} from "../../../lib/outbound";
 import { z } from "zod";
 import { config } from "../../../config";
 import { seal, unseal } from "./secrets";
@@ -102,11 +103,12 @@ async function call(team: string, op: string, args: object = {}) {
   if (!config.PLAYWRIGHT_MICROSERVICE_URL || !token || token.length < 32)
     throw new Failure(503, "Browser service not configured", "BROWSER_UNAVAILABLE");
   const target = new URL("/internal/sessions", config.PLAYWRIGHT_MICROSERVICE_URL);
+  const targetRules=op==="create"||op==="execute"?await browserRules(await checkTargets(team,[])):undefined;
   const r = await fetch(target, {
     method: "POST",
     redirect: "error",
     headers: { "content-type": "application/json", authorization: "Bearer " + token },
-    body: JSON.stringify({ team, op, ...args }),
+    body: JSON.stringify({ team, op, targetRules, ...args }),
     signal: AbortSignal.timeout(70000),
   });
   if (!r.ok) {
