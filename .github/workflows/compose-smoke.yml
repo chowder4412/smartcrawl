@@ -54,10 +54,13 @@ jobs:
           curl -fsS "$api/health/readiness"
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$api/v2/concurrency-check")" = 401
           curl -fsS -H "Authorization: Bearer $token" "$api/v2/concurrency-check" | jq -e '.success and .maxConcurrency == 5'
+          # Use an immutable public project document for a known text assertion.
           curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-            -d '{"url":"https://example.com","formats":["markdown"]}' --max-time 90 "$api/v2/scrape" \
-            | jq -e '.success and (.data.markdown | contains("Example Domain"))'
+            -d '{"url":"https://raw.githubusercontent.com/chowder4412/smartcrawl/7d5532aaa78c01a8bd19f5fd7889a234e29941c7/README.md","formats":["markdown"],"onlyMainContent":false}' --max-time 90 "$api/v2/scrape" \
+            | tee "$RUNNER_TEMP/scrape.json" | jq '{success, status: .data.metadata.statusCode, excerpt: .data.markdown[0:400]}'
+          jq -e '.success and (.data.markdown | contains("Smartcrawl turns web pages into Markdown"))' "$RUNNER_TEMP/scrape.json"
           docker compose restart redis
+          sleep 2
           curl -fsS --retry 20 --retry-all-errors --retry-delay 2 --max-time 4 "$api/health/readiness"
           curl -fsS -H "Authorization: Bearer $token" --max-time 10 "$api/v2/concurrency-check" | jq -e '.success'
       - name: Diagnose startup
