@@ -10,6 +10,14 @@
       "language": "TypeScript",
       "license": "MIT",
       "stars": 4
+    },
+    {
+      "id": "guide",
+      "source": "smartcrawl-docs",
+      "type": "doc",
+      "title": "Queue workers",
+      "text": "Guide for local workers",
+      "url": "http://localhost:3002/v2/search/developer/documents/guide"
     }
   ],
   "government": [

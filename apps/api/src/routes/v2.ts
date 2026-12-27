@@ -78,6 +78,7 @@ import {
 } from "../controllers/v2/platform/agents";
 import {
   searchDeveloper,
+  developerDocument,
   searchGov,
   searchPapers,
   getPaper,
@@ -570,6 +571,11 @@ v2Router.post(
   "/search/developer",
   authMiddleware(RateLimiterMode.Account),
   searchDeveloper,
+);
+v2Router.get(
+  "/search/developer/documents/:id",
+  authMiddleware(RateLimiterMode.Account),
+  developerDocument,
 );
 v2Router.get("/search/gov", authMiddleware(RateLimiterMode.Account), searchGov);
 v2Router.post(

@@ -1,3 +1,4 @@
+import { filterTargets } from "../../lib/target-policy";
 import { configDotenv } from "dotenv";
 import { config } from "../../config";
 import http from "node:http";
@@ -279,9 +280,10 @@ async function applyCrawlLinksHook(
     bypassBilling?: boolean;
   },
 ): Promise<Array<string>> {
+  const allowed = (urls: string[]) => filterTargets(ctx.localTargetPolicy, urls, "crawl");
   const hooks = installedService()?.hooks;
   if (!hooks?.has("crawl.links") || links.length === 0) {
-    return links;
+    return allowed(links);
   }
   const existing = new Set(links);
   const hookInfo: CrawlLinksHookInfo = {
@@ -297,7 +299,7 @@ async function applyCrawlLinksHook(
   }
   const transformed = await hooks.transform("crawl.links", links, hookInfo);
   if (transformed.every(url => existing.has(url))) {
-    return transformed;
+    return allowed(transformed);
   }
   const revalidated = await crawler.filterLinks(
     transformed,
@@ -306,7 +308,7 @@ async function applyCrawlLinksHook(
     fromMap,
   );
   await recordRobotsBlocked(crawlId, revalidated.robotsBlocked);
-  return revalidated.links;
+  return allowed(revalidated.links);
 }
 
 async function billScrapeJob(
@@ -1711,6 +1713,10 @@ async function processKickoffSitemapJob(
     const team = await installedService()?.modules.auth.lookupTeam?.(
       job.data.team_id,
     );
+    const policy = ctx.localTargetPolicy ?? sc.ctx?.localTargetPolicy;
+    if (policy && !(await filterTargets(policy, [job.data.sitemapUrl], "crawl")).length) {
+      return { success: true };
+    }
     const sitemapCtx = enrichContextWithTeam(ctx, team);
     const crawler = crawlToCrawler(
       job.data.crawl_id,
@@ -1760,6 +1766,7 @@ async function processKickoffSitemapJob(
       crawlId: job.data.crawl_id,
       ctx: {
         ...ctx,
+        localTargetPolicy: policy,
         orgId: ctx.orgId ?? crawlContext(sc).orgId,
       },
       from: job.data.sitemapUrl,

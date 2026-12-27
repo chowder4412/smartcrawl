@@ -1,3 +1,5 @@
+import { targetPolicies } from "./platform/threat";
+import { filterTargets } from "../../lib/target-policy";
 import type { Response } from "express";
 import { rememberJob } from "./local-activity";
 import { z } from "zod";
@@ -173,6 +175,14 @@ export async function mapController(
       result = await Promise.race([mapPromise, timeoutPromise]);
     } else {
       result = await mapPromise;
+    }
+    const rules = targetPolicies.get(req);
+    if (rules) {
+      // Never alter a shared cache entry when applying one team's rules.
+      const allowed = new Set(
+        await filterTargets(rules, result.mapResults.map(item => item.url), "map"),
+      );
+      result = { ...result, mapResults: result.mapResults.filter(item => allowed.has(item.url)) };
     }
   } catch (error) {
     if (error instanceof MapTimeoutError) {

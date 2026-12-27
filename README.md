@@ -87,7 +87,7 @@ Use the returned job ID to check progress with `GET /v2/crawl/{id}`. For more re
 
 ## Self-hosted operations
 
-See [the operations guide](tools/operations.md) for scheduled monitoring, browser sessions, agent jobs, local search catalogs, team policies and troubleshooting. It lists setup requirements, supported options and provider limits.
+See [the operations guide](tools/operations.md) for scheduled monitoring, browser sessions, agent jobs, local search catalogs, team policies and troubleshooting. The [implementation plan](tools/implementation-plan.md) covers remaining limitations, required inputs and acceptance tests.
 
 ## SDKs
 
