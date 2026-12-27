@@ -17,6 +17,8 @@ import type { JsonValue } from "./json-types";
 
 declare module "../service/request-context" {
   interface RequestContext {
+    /** Validated domain rules attached by the authenticated v2 controller. */
+    localTargetPolicy?: import("./target-policy").TargetPolicy;
     /**
      * The team's flags when the context was built: `null` when the team has
      * none, absent when they were not looked up.

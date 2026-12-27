@@ -1,3 +1,4 @@
+import { targetPolicies } from "./platform/threat";
 import type { Response } from "express";
 import { rememberJob } from "./local-activity";
 import { v7 as uuidv7 } from "uuid";
@@ -102,6 +103,8 @@ export async function crawlController(
         concurrencyLimit: req.acuc?.concurrency_limit,
         rateLimitMultiplier: req.acuc?.rate_limit_multiplier,
       });
+  const rules = targetPolicies.get(req);
+  if (rules) ctx.localTargetPolicy = rules;
   req.ctx = ctx;
 
   // checkCreditsMiddleware sets req.account.remainingCredits from billing.authorize.
