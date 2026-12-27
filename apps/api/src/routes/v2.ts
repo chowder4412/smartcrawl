@@ -68,6 +68,14 @@ import {
   scrapeInteract,
   stopScrapeInteract,
 } from "../controllers/v2/platform/browsers";
+import {
+  createAgent,
+  listAgents,
+  agentStatus,
+  cancelAgent,
+  agentTrace,
+  agentSnapshot,
+} from "../controllers/v2/platform/agents";
 const rawBodyRecordSchema = z.record(z.string(), z.unknown());
 
 // Every v2 route opts in to hosted MCP rate-limit minimums; /v1 routes do not.
@@ -504,6 +512,29 @@ v2Router.delete(
   "/scrape/:id/interact",
   authMiddleware(RateLimiterMode.Account),
   stopScrapeInteract,
+);
+
+v2Router.post("/agent", authMiddleware(RateLimiterMode.Account), createAgent);
+v2Router.get("/agent", authMiddleware(RateLimiterMode.Account), listAgents);
+v2Router.get(
+  "/agent/:id",
+  authMiddleware(RateLimiterMode.Account),
+  agentStatus,
+);
+v2Router.delete(
+  "/agent/:id",
+  authMiddleware(RateLimiterMode.Account),
+  cancelAgent,
+);
+v2Router.get(
+  "/agent/:id/trace",
+  authMiddleware(RateLimiterMode.Account),
+  agentTrace,
+);
+v2Router.get(
+  "/agent/:id/snapshots/:snapshotId",
+  authMiddleware(RateLimiterMode.Account),
+  agentSnapshot,
 );
 
 const retiredExtract: express.RequestHandler = (_req, res) => {

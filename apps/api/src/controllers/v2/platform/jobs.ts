@@ -27,6 +27,9 @@ export function startJobs() {
       if (job.name === "monitor") {
         const { runCheck } = await import("./monitors.js");
         await runCheck(task.team, task.id, task.check);
+      } else if (job.name === "agent") {
+        const { runAgent } = await import("./agents.js");
+        await runAgent(task.team, task.id);
       }
     },
     { connection: db(), concurrency: 3 },
