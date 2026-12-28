@@ -13,10 +13,12 @@ export const uuid = z.uuid();
 export const url = z
   .url({ protocol: /^https?$/ })
   .max(4096)
-  .refine((value) => {
+  .refine(value => {
     const u = new URL(value);
     return (
-      !u.username && !u.password && (config.ALLOW_LOCAL_WEBHOOKS === true || !isPrivateTargetUrl(u))
+      !u.username &&
+      !u.password &&
+      (config.ALLOW_LOCAL_WEBHOOKS === true || !isPrivateTargetUrl(u))
     );
   });
 export const pageQuery = z.object({
@@ -36,9 +38,15 @@ export function absent(): never {
   throw new Failure(404, "Resource not found", "NOT_FOUND");
 }
 export function unsupported(option: string): never {
-  throw new Failure(422, option + " is not supported by this deployment", "UNSUPPORTED_OPTION");
+  throw new Failure(
+    422,
+    option + " is not supported by this deployment",
+    "UNSUPPORTED_OPTION",
+  );
 }
-export function endpoint(fn: (req: Request, team: string) => Promise<unknown>): RequestHandler {
+export function endpoint(
+  fn: (req: Request, team: string) => Promise<unknown>,
+): RequestHandler {
   return async (req, res) => {
     const team = req.caller?.teamId;
     if (!team) {
@@ -47,17 +55,19 @@ export function endpoint(fn: (req: Request, team: string) => Promise<unknown>): 
     }
     try {
       const result = await fn(req, team);
-      res.json(result);
+      if (!res.headersSent) res.json(result);
     } catch (e) {
       if (e instanceof z.ZodError) {
         res.status(400).json({
           success: false,
           code: "BAD_REQUEST",
           error: "Invalid request",
-          fields: e.issues.map((i) => i.path.join(".")).slice(0, 10),
+          fields: e.issues.map(i => i.path.join(".")).slice(0, 10),
         });
       } else if (e instanceof Failure) {
-        res.status(e.status).json({ success: false, code: e.code, error: e.message });
+        res
+          .status(e.status)
+          .json({ success: false, code: e.code, error: e.message });
       } else {
         logger.warn("Platform operation unavailable", {
           route: req.route?.path,
@@ -72,7 +82,10 @@ export function endpoint(fn: (req: Request, team: string) => Promise<unknown>): 
     }
   };
 }
-export function decode<T extends z.ZodType>(schema: T, value: string | null): z.output<T> {
+export function decode<T extends z.ZodType>(
+  schema: T,
+  value: string | null,
+): z.output<T> {
   if (!value) return absent();
   return schema.parse(JSON.parse(value));
 }

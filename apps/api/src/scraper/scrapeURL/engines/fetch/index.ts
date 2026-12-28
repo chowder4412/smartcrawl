@@ -1,4 +1,4 @@
-import {guardedFetch} from "../../../../lib/outbound";
+import { guardedFetch } from "../../../../lib/outbound";
 import { fetch as undiciFetch } from "undici";
 import { z } from "zod";
 import type { EngineScrapeResult } from "..";
@@ -366,11 +366,23 @@ export async function scrapeURLWithFetch(
         meta.options.headers,
         meta.options.formats,
       );
-      const x = await guardedFetch(meta.rewrittenUrl ?? meta.url, {
-        dispatcher: getSecureDispatcher(meta.options.skipTlsVerification),
-        headers: requestHeaders,
-        signal: meta.abort.asSignal(),
-      });
+      const signing = meta.ctx.signingIdentity;
+      const sign = signing
+        ? async (url: URL) => {
+            const { signDestination } =
+              await import("../../../../controllers/v2/platform/bot.js");
+            return signDestination(meta.ctx.teamId, signing, url);
+          }
+        : undefined;
+      const x = await guardedFetch(
+        meta.rewrittenUrl ?? meta.url,
+        {
+          dispatcher: getSecureDispatcher(meta.options.skipTlsVerification),
+          headers: requestHeaders,
+          signal: meta.abort.asSignal(),
+        },
+        sign,
+      );
 
       const declaredLengthHeader = x.headers.get("content-length");
       const contentEncoding = x.headers

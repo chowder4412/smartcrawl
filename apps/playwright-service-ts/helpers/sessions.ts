@@ -139,6 +139,9 @@ async function run(page: Page, actions: Action[], safe: (url: string) => Promise
       case "click":
         await page.locator(selector).first().click();
         break;
+      case "value":
+        output.push((await page.locator(selector).first().inputValue()).slice(0,8192));
+        break;
       case "fill":
         await page.locator(selector).first().fill(action.text!);
         break;
@@ -168,6 +171,26 @@ async function run(page: Page, actions: Action[], safe: (url: string) => Promise
   return output.join("\n").slice(0, 1500000);
 }
 
+export function authorizedSession(header?:string){
+ const token=process.env.SMARTCRAWL_BROWSER_TOKEN;
+ if(!token||token.length<32)return false;
+ const expected=Buffer.from("Bearer "+token);
+ const input=Buffer.from(header??"");
+ return input.length===expected.length&&timingSafeEqual(expected,input);
+}
+
+export function adoptPage(team:string,id:string,page:Page,context:BrowserContext,rules:Rules|undefined,max:number){
+ const owned=[...sessions.values(),...locks.values()].filter(s=>s.team===team);
+ if(!team||!/^scrape-[a-f0-9-]{36}$/i.test(id)||sessions.has(id)||locks.has(id)||sessions.size+locks.size>=max||owned.length>=3||page.isClosed())return false;
+ const now=Date.now();
+ const s:Session={team,id,page,context,options:{ttl:300},started:now,last:now,busy:false,closing:false,policy:JSON.stringify(rules??null)};
+ context.on("page",p=>{if(p!==page)void p.close().catch(()=>{});});
+ for(const p of context.pages())if(p!==page)void p.close().catch(()=>{});
+ sessions.set(id,s);
+ page.once("close",()=>{void close(s,false).catch(()=>{});});
+ return true;
+}
+
 export function mountSessions(
   app: Express,
   create: (state?: State, rules?:Rules) => Promise<{ context: BrowserContext }>,
@@ -176,7 +199,6 @@ export function mountSessions(
 ) {
   const token = process.env.SMARTCRAWL_BROWSER_TOKEN;
   if (!token || token.length < 32) return;
-  const expected = Buffer.from("Bearer " + token);
   setInterval(() => {
     for (const s of sessions.values())
       if (Date.now() >= current(s)) void close(s).catch(() => console.warn("Profile save failed"));
@@ -184,8 +206,7 @@ export function mountSessions(
   }, 5000).unref();
 
   app.post("/internal/sessions", async (req, res) => {
-    const sent = Buffer.from(req.headers.authorization ?? "");
-    if (sent.length !== expected.length || !timingSafeEqual(expected, sent))
+    if (!authorizedSession(req.headers.authorization))
       return res.sendStatus(401);
     const { team, op, name, source, options, actions, timeout, status } = req.body;
     if (typeof team !== "string" || !team) return res.sendStatus(400);

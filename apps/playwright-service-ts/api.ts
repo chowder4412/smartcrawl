@@ -9,7 +9,7 @@ import {
   Page,
 } from 'playwright';
 import dotenv from 'dotenv';
-import { mountSessions } from './helpers/sessions';
+import { mountSessions, authorizedSession, adoptPage } from './helpers/sessions';
 import { capture, runActions, type Action, type Capture } from './helpers/actions';
 import UserAgent from 'user-agents';
 import { getError } from './helpers/get_error';
@@ -396,6 +396,11 @@ app.post('/scrape', async (req: Request, res: Response) => {
     targetRules,
   }: UrlModel = req.body;
 
+  const retain=req.body.retain;
+  if(retain){
+    if(!authorizedSession(req.headers.authorization))return res.sendStatus(401);
+    if(typeof retain.team!=="string"||typeof retain.id!=="string"||skip_tls_verification)return res.sendStatus(400);
+  }
   if (!url) {
     return res.status(400).json({ error: 'URL is required' });
   }
@@ -498,7 +503,16 @@ app.post('/scrape', async (req: Request, res: Response) => {
       );
     }
 
+    if(retain){
+      if(pageError||result.retentionForbidden||res.destroyed)return res.sendStatus(422);
+      if(!adoptPage(retain.team,retain.id,page,requestContext,targetRules,MAX_CONCURRENT_PAGES))return res.sendStatus(429);
+      const retainedContext=requestContext;
+      res.once("close",()=>{if(!res.writableFinished)void retainedContext.close().catch(()=>{});});
+      page=null;
+      requestContext=null;
+    }
     res.json({
+      retained:!!retain,
       content: result.content,
       screenshot: result.screenshot,
       actions: result.actions,

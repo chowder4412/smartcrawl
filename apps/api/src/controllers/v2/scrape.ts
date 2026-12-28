@@ -1,5 +1,6 @@
-import {targetPolicies} from "./platform/threat";
-import {rememberHandoff} from "./platform/browsers";
+import { targetPolicies } from "./platform/threat";
+import { transports } from "./platform/scrape-transport";
+import { discardRetained, rememberHandoff } from "./platform/browsers";
 import type { Response } from "express";
 import { rememberJob } from "./local-activity";
 import { z } from "zod";
@@ -123,8 +124,18 @@ export async function scrapeController(
             concurrencyLimit: req.acuc?.concurrency_limit,
             rateLimitMultiplier: req.acuc?.rate_limit_multiplier,
           });
-      const targetRules=targetPolicies.get(req);
-      if(targetRules)ctx.localTargetPolicy=targetRules;
+      const targetRules = targetPolicies.get(req);
+      if (targetRules) ctx.localTargetPolicy = targetRules;
+      const transport = transports.get(req);
+      if (transport?.kind === "retained") {
+        if (zeroDataRetention || zeroDataRetentionTrace)
+          return res
+            .status(422)
+            .json({ success: false, error: "Browser retention disabled" });
+        ctx.retainedScrapeId = jobId;
+      }
+      if (transport?.kind === "signed")
+        ctx.signingIdentity = transport.identity;
       req.ctx = ctx;
 
       const shouldBill = agentInterop?.shouldBill ?? true;
@@ -315,6 +326,9 @@ export async function scrapeController(
                   teamConcurrency: baseConcurrency,
                   agentIndexOnly: readBooleanField(req, "agentIndexOnly"),
                 };
+                if (transport)
+                  internalOptions.forceEngine =
+                    transport.kind === "retained" ? "playwright" : "fetch";
                 if (req.headers["x-smartcrawl-work-contact-only"] === "true") {
                   internalOptions.workContactOnly = true;
                 }
@@ -364,6 +378,7 @@ export async function scrapeController(
           ctx,
         );
       } catch (error: unknown) {
+        if (ctx.retainedScrapeId) void discardRetained(ctx.teamId, jobId);
         void settleBilling({ ok: false });
         markErrorForMetrics(res, error);
 
@@ -623,9 +638,20 @@ export async function scrapeController(
       );
       await rememberJob(req.auth.team_id, "scrape", jobId, zeroDataRetention);
       if (!zeroDataRetention && !zeroDataRetentionTrace) {
-        await rememberHandoff(req.auth.team_id, jobId, req.body.url).catch(() =>
-          logger.warn("Browser handoff unavailable"),
-        );
+        if (ctx.retainedScrapeId) {
+          try {
+            await rememberHandoff(ctx.teamId, jobId, req.body.url, true);
+          } catch {
+            await discardRetained(ctx.teamId, jobId);
+            return res
+              .status(503)
+              .json({ success: false, error: "Browser handoff unavailable" });
+          }
+        } else if (!ctx.signingIdentity) {
+          await rememberHandoff(req.auth.team_id, jobId, req.body.url).catch(
+            () => logger.warn("Browser handoff unavailable"),
+          );
+        }
       }
       return res.status(200).json(payload);
     },

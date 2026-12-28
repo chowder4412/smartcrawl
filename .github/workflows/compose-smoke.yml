@@ -17,6 +17,11 @@ on:
       - tools/setup-local.mjs
       - .github/workflows/compose-smoke.yml
   workflow_dispatch:
+    inputs:
+      export_runtime:
+        description: Save the tested Linux runtime images for one day
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -68,6 +73,20 @@ jobs:
           sleep 2
           curl -fsS --retry 20 --retry-all-errors --retry-delay 2 --max-time 4 "$api/health/readiness"
           curl -fsS -H "Authorization: Bearer $token" --max-time 10 "$api/v2/concurrency-check" | jq -e '.success'
+      - name: Export tested runtime images
+        if: github.event_name == 'workflow_dispatch' && inputs.export_runtime
+        run: |
+          set -euo pipefail
+          docker save smartcrawl-api:latest smartcrawl-playwright-service:latest smartcrawl-nuq-postgres:latest | gzip -1 > "$RUNNER_TEMP/smartcrawl-runtime.tar.gz"
+      - name: Save runtime images for local installation
+        if: github.event_name == 'workflow_dispatch' && inputs.export_runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: smartcrawl-runtime
+          path: ${{ runner.temp }}/smartcrawl-runtime.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
       - name: Diagnose startup
         if: failure()
         run: |

@@ -28,6 +28,16 @@ describeIf(
     process.env.TEST_KEYED_SERVER === "true" &&
     !!process.env.TEST_EGRESS_KEY,
 )("Outbound destinations", () => {
+  it(
+    "refuses insecure, incompatible and unconfigured signed requests before scraping",
+    async () => {
+      const req = { url: "https://example.org/", webBotAuth: true };
+      await post("scrape", { ...req, url: "http://example.org/" }).expect(422);
+      await post("scrape", { ...req, formats: ["screenshot"] }).expect(422);
+      await post("scrape", req).expect(403);
+    },
+    scrapeTimeout,
+  );
   let open = "",
     blocked = "",
     hits = 0,

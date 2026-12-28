@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { fetch, type RequestInit, type Response } from "undici";
+import { fetch, Headers, type RequestInit, type Response } from "undici";
 import { loadScores, verdict, type TargetPolicy } from "./target-policy";
 import { isPrivateTargetUrl } from "./privateTarget";
 import { config } from "../config";
@@ -62,6 +62,7 @@ export async function browserRules(policy = currentTargets()) {
 export async function guardedFetch(
   raw: string,
   init: RequestInit = {},
+  sign?: (url: URL) => Promise<Record<string, string>>,
 ): Promise<Response> {
   if (init.body || !["GET", "HEAD"].includes(init.method ?? "GET"))
     throw new Error("Expected GET or HEAD");
@@ -69,9 +70,16 @@ export async function guardedFetch(
   let headers = init.headers;
   for (let i = 0; ; i++) {
     await assertDestination(url);
+    const outgoing = new Headers(headers);
+    if (sign) {
+      if ((init.method ?? "GET") !== "GET")
+        throw new Error("Only GET can be signed");
+      for (const [name, value] of Object.entries(await sign(url)))
+        outgoing.set(name, value);
+    }
     const response = await fetch(url.href, {
       ...init,
-      headers,
+      headers: outgoing,
       redirect: "manual",
     });
     const location = response.headers.get("location");

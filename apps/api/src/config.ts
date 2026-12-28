@@ -180,6 +180,12 @@ const configSchema = z.object({
     .default(0),
 
   // AI/ML
+  SMARTCRAWL_MODEL_CALLS_PER_DAY: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(100000)
+    .default(100),
   MODEL_NAME: z.string().optional(),
   OLLAMA_BASE_URL: z.string().optional(),
 

@@ -24,12 +24,24 @@ export async function scrapeURLWithPlaywright(
     typeof meta.options.waitFor === "string" ? meta.options.waitFor : undefined;
 
   const screenshot = meta.options.formats.find(f => f.type === "screenshot");
+  const retain = meta.ctx.retainedScrapeId
+    ? { team: meta.ctx.teamId, id: "scrape-" + meta.ctx.retainedScrapeId }
+    : undefined;
+  if (
+    retain &&
+    (!config.SMARTCRAWL_BROWSER_TOKEN || meta.ctx.zeroDataRetention)
+  )
+    throw new Error("Browser retention unavailable");
   const response = await robustFetch({
     url: microserviceUrl,
     headers: {
       "Content-Type": "application/json",
+      ...(retain
+        ? { authorization: "Bearer " + config.SMARTCRAWL_BROWSER_TOKEN }
+        : {}),
     },
     body: {
+      retain,
       targetRules: await browserRules(),
       url: meta.rewrittenUrl ?? meta.url,
       wait_after_load: waitAfterLoad,
@@ -46,6 +58,7 @@ export async function scrapeURLWithPlaywright(
     method: "POST",
     logger: meta.logger.child("scrapeURLWithPlaywright/robustFetch"),
     schema: z.object({
+      retained: z.boolean().optional(),
       content: z.string(),
       cacheable: z.boolean().optional(),
       retentionForbidden: z.boolean().optional(),
@@ -70,6 +83,7 @@ export async function scrapeURLWithPlaywright(
   });
 
   if (
+    (retain && !response.retained) ||
     (screenshot && !response.screenshot) ||
     (meta.options.actions?.length && !response.actions)
   ) {

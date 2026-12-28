@@ -33,11 +33,12 @@ function serializeLogError(error: Error): SerializedLogError {
   return serialized;
 }
 
+import { redactLogValue } from "./log-redaction";
 function logErrorReplacer(_key: string, value: unknown) {
   if (value instanceof Error) {
     return serializeLogError(value);
   }
-  return value;
+  return redactLogValue(_key, value);
 }
 
 const logFormat = format.printf(info => {
@@ -49,7 +50,7 @@ const logFormat = format.printf(info => {
     info.level.includes("error") || info.level.includes("warn")
       ? JSON.stringify(info.metadata, logErrorReplacer)
       : "";
-  return `${info.timestamp} ${info.level} [${moduleName}:${methodName}]: ${info.message} ${details}`;
+  return `${info.timestamp} ${info.level} [${moduleName}:${methodName}]: ${redactLogValue("message", info.message)} ${details}`;
 });
 
 // Filter function to prevent logging when zeroDataRetention is true

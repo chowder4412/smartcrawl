@@ -82,9 +82,6 @@ importers:
       '@dqbd/tiktoken':
         specifier: ^1.0.22
         version: 1.0.22
-      '@smartcrawl/smartcrawl-rs':
-        specifier: workspace:*
-        version: link:native
       '@opentelemetry/api':
         specifier: ^1.9.1
         version: 1.9.1
@@ -109,6 +106,9 @@ importers:
       '@opentelemetry/semantic-conventions':
         specifier: ^1.45.0
         version: 1.45.0
+      '@smartcrawl/smartcrawl-rs':
+        specifier: workspace:*
+        version: link:native
       ai:
         specifier: 7.1.5
         version: 7.1.5(zod@4.6.7)
@@ -160,6 +160,9 @@ importers:
       http-cookie-agent:
         specifier: ^7.0.4
         version: 7.0.4(tough-cookie@4.1.4)(undici@7.30.5)
+      http-message-signatures:
+        specifier: 1.1.6
+        version: 1.1.6
       ioredis:
         specifier: ^5.6.1
         version: 5.6.1
@@ -2841,6 +2844,9 @@ packages:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
     engines: {node: '>= 0.8'}
 
+  http-message-signatures@1.1.6:
+    resolution: {integrity: sha512-o1H06fIc/B9B1mYhQPZMKDWsHwS9rmBZ/dPlZiTQcYFD+370icQxQwVJv5rRpCJldlBfnYAV/BDfQhHrL0aNZg==}
+
   https-proxy-agent@5.0.1:
     resolution: {integrity: sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==}
     engines: {node: '>= 6'}
@@ -3621,6 +3627,10 @@ packages:
   strip-json-comments@5.0.3:
     resolution: {integrity: sha512-1tB5mhVo7U+ETBKNf92xT4hrQa3pm0MZ0PQvuDnWgAAGHDsfp4lPSpiS6psrSiet87wyGPh9ft6wmhOMQ0hDiw==}
     engines: {node: '>=14.16'}
+
+  structured-headers@2.1.2:
+    resolution: {integrity: sha512-qguEvNKhzYRW5PgSO5QNKrLAaabAFDiHvaK7ysumSv+pqgXZHbVxrUCr5EhAl4Qxr5QrTFLxQkFQghNYg77Ulw==}
+    engines: {node: '>=18', npm: '>=6'}
 
   superagent@8.1.2:
     resolution: {integrity: sha512-6WTxW1EB6yCxV5VFOIPQruWGHqc3yI7hEmZK6h+pyk69Lk/Ut7rLUY6W/ONF2MjBuGjvmMiIpsrVJ2vjrHlslA==}
@@ -6011,6 +6021,10 @@ snapshots:
       statuses: 2.0.2
       toidentifier: 1.0.1
 
+  http-message-signatures@1.1.6:
+    dependencies:
+      structured-headers: 2.1.2
+
   https-proxy-agent@5.0.1:
     dependencies:
       agent-base: 6.0.2
@@ -6819,6 +6833,8 @@ snapshots:
       ansi-regex: 6.4.0
 
   strip-json-comments@5.0.3: {}
+
+  structured-headers@2.1.2: {}
 
   superagent@8.1.2:
     dependencies:
