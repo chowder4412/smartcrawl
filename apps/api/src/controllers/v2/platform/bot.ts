@@ -1,3 +1,4 @@
+import { signBotGet } from "../../../lib/bot-signature";
 import { createPrivateKey } from "node:crypto";
 import { isIP } from "node:net";
 import { z } from "zod";
@@ -10,7 +11,7 @@ const fields = z.strictObject({
   signatureAgent: z
     .url({ protocol: /^https$/ })
     .max(256)
-    .refine((x) => {
+    .refine(x => {
       const u = new URL(x);
       return (
         x === u.origin &&
@@ -28,14 +29,29 @@ const fields = z.strictObject({
     .regex(/^[\x20-\x7e]+$/),
   robotsUserAgent: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
 });
-const input = fields.extend({ privateKey: z.string().trim().min(1).max(4096).optional() });
+const input = fields.extend({
+  privateKey: z.string().trim().min(1).max(4096).optional(),
+});
 const saved = fields.extend({ ciphertext: z.string(), updatedAt: z.string() });
 const scope = (team: string) => key(team, "bot");
-const blank = { configured: false, enabled: false, privateKeyConfigured: false };
-function publicData(team: string, { ciphertext, ...data }: z.infer<typeof saved>) {
+const blank = {
+  configured: false,
+  enabled: false,
+  privateKeyConfigured: false,
+};
+function publicData(
+  team: string,
+  { ciphertext, ...data }: z.infer<typeof saved>,
+) {
   const pem = unseal(scope(team), ciphertext);
   const publicJwk = publicIdentity(createPrivateKey(pem));
-  return { ...data, configured: true, privateKeyConfigured: true, keyId: publicJwk.kid, publicJwk };
+  return {
+    ...data,
+    configured: true,
+    privateKeyConfigured: true,
+    keyId: publicJwk.kid,
+    publicJwk,
+  };
 }
 async function current(team: string) {
   const raw = await db().get(scope(team));
@@ -47,7 +63,9 @@ export const getBot = endpoint(async (_, team) => {
 });
 export const putBot = endpoint(async (req, team) => {
   const { privateKey, ...data } = input.parse(req.body);
-  if (!data.userAgent.toLowerCase().includes(data.robotsUserAgent.toLowerCase()))
+  if (
+    !data.userAgent.toLowerCase().includes(data.robotsUserAgent.toLowerCase())
+  )
     throw new Failure(400, "Include the robots token in the user agent");
   let ciphertext: string;
   if (privateKey) {
@@ -67,7 +85,8 @@ export const putBot = endpoint(async (req, team) => {
     ciphertext = seal(scope(team), pem);
   } else {
     const existing = await current(team);
-    if (!existing) throw new Failure(400, "Provide a private key for the initial setup");
+    if (!existing)
+      throw new Failure(400, "Provide a private key for the initial setup");
     ciphertext = existing.ciphertext;
   }
   const row = { ...data, ciphertext, updatedAt: now() };
@@ -83,5 +102,51 @@ export const verifyBot = endpoint(async (_, team) => {
   const row = await current(team);
   if (!row) return absent();
   const data = publicData(team, row);
-  return { success: true, data: await checkDirectory(data.signatureAgent, data.publicJwk) };
+  return {
+    success: true,
+    data: await checkDirectory(data.signatureAgent, data.publicJwk),
+  };
 });
+
+export async function verifySigningIdentity(team: string) {
+  const row = await current(team);
+  if (!row?.enabled)
+    throw new Failure(
+      403,
+      "Enable Web Bot Auth before signing",
+      "SIGNING_DISABLED",
+    );
+  const { publicJwk } = publicData(team, row);
+  const result = await checkDirectory(row.signatureAgent, publicJwk);
+  if (!result.ok)
+    throw new Failure(
+      403,
+      "Directory verification failed",
+      "UNVERIFIED_IDENTITY",
+    );
+  return {
+    keyId: publicJwk.kid,
+    version: row.updatedAt,
+    origin: row.signatureAgent,
+    validUntil: Date.now() + 60000,
+  };
+}
+
+export async function signDestination(
+  team: string,
+  expected: Awaited<ReturnType<typeof verifySigningIdentity>>,
+  url: URL,
+) {
+  const row = await current(team);
+  if (
+    !row?.enabled ||
+    row.signatureAgent !== expected.origin ||
+    row.updatedAt !== expected.version ||
+    expected.validUntil <= Date.now()
+  )
+    throw new Error("Signing identity unavailable");
+  const keyObject = createPrivateKey(unseal(scope(team), row.ciphertext));
+  if (publicIdentity(keyObject).kid !== expected.keyId)
+    throw new Error("Signing identity changed");
+  return signBotGet(url, row, keyObject, expected.keyId);
+}

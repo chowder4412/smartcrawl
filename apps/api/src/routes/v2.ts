@@ -4,6 +4,7 @@ import { ZodError, z } from "zod";
 import { RateLimiterMode } from "../types";
 import expressWs from "express-ws";
 import { searchController } from "../controllers/v2/search";
+import { prepareTransport } from "../controllers/v2/platform/scrape-transport";
 import { scrapeController } from "../controllers/v2/scrape";
 import {
   parseController,
@@ -61,6 +62,7 @@ import {
 import {
   createBrowser,
   listBrowsers,
+  browserView,
   executeBrowser,
   stopBrowser,
   profiles,
@@ -257,6 +259,7 @@ v2Router.post(
   }),
   restrictedOptionsCountryCheck,
   protectTargets,
+  prepareTransport,
   openRequest("scrape", {
     units: 1,
     authorizeState: { mcpCredits: true },
@@ -518,6 +521,11 @@ v2Router.post(
   createBrowser,
 );
 v2Router.get("/browser", authMiddleware(RateLimiterMode.Account), listBrowsers);
+v2Router.get(
+  "/browser/:id/view",
+  authMiddleware(RateLimiterMode.Account),
+  browserView,
+);
 v2Router.post(
   "/browser/:id/execute",
   authMiddleware(RateLimiterMode.Account),

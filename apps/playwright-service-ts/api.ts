@@ -1,3 +1,4 @@
+import { hostGuard, scopedHeaders, type Rules } from './helpers/policy';
 import express, { Request, Response } from 'express';
 import {
   chromium,
@@ -8,7 +9,7 @@ import {
   Page,
 } from 'playwright';
 import dotenv from 'dotenv';
-import { mountSessions } from './helpers/sessions';
+import { mountSessions, authorizedSession, adoptPage } from './helpers/sessions';
 import { capture, runActions, type Action, type Capture } from './helpers/actions';
 import UserAgent from 'user-agents';
 import { getError } from './helpers/get_error';
@@ -77,17 +78,17 @@ const buildUpstreamProxyUrl = (): string | undefined => {
   return url.toString();
 };
 
-const startSSRFProxy = async (): Promise<number> => {
+const startSSRFProxy = async (permit?:(name:string)=>boolean) => {
   const server = new Server({
     port: 0,
     host: '127.0.0.1',
     prepareRequestFunction: ssrfPrepareRequest({
-      allowLocal: ALLOW_LOCAL_WEBHOOKS,
+      allowLocal: ALLOW_LOCAL_WEBHOOKS, permit,
       upstreamProxyUrl: buildUpstreamProxyUrl(),
     }),
   });
   await server.listen();
-  return server.port;
+  return server;
 };
 
 let ssrfProxyPort: number;
@@ -152,6 +153,7 @@ const AD_SERVING_DOMAINS = [
 ];
 
 interface UrlModel {
+  targetRules?: Rules;
   screenshot?: Capture;
   actions?: Action[];
   url: string;
@@ -183,6 +185,7 @@ const createContext = async (
   skipTlsVerification: boolean = false,
   userAgentOverride?: string,
   storageState?: Awaited<ReturnType<BrowserContext['storageState']>>,
+  targetRules?: Rules,
 ): Promise<{
   context: BrowserContext;
   securityState: ContextSecurityState;
@@ -202,11 +205,17 @@ const createContext = async (
     serviceWorkers: 'block',
   };
 
+  const permit=hostGuard(targetRules);
+  const scopedProxy=targetRules?await startSSRFProxy(permit):undefined;
   contextOptions.proxy = {
-    server: `http://127.0.0.1:${ssrfProxyPort}`,
+    server: `http://127.0.0.1:${scopedProxy?.port??ssrfProxyPort}`,
   };
 
-  const newContext = await browser.newContext(contextOptions);
+  const newContext = await browser.newContext(contextOptions).catch(async e=>{
+    await scopedProxy?.close(true);
+    throw e;
+  });
+  if(scopedProxy)newContext.once('close',()=>{ void scopedProxy.close(true).catch(()=>{}); });
 
   if (BLOCK_MEDIA) {
     await newContext.route(
@@ -223,13 +232,14 @@ const createContext = async (
     async (route: Route, request: PlaywrightRequest) => {
       const requestUrlString = request.url();
       try {
+        if(!permit(new URL(requestUrlString).hostname))throw new InsecureConnectionError(requestUrlString,'Blocked by destination policy');
         await assertSafeTargetUrl(requestUrlString);
       } catch (error) {
         if (error instanceof InsecureConnectionError) {
           if (request.isNavigationRequest()) {
             securityState.blockedNavigationRequestUrl = requestUrlString;
           }
-          console.warn(`Blocked request: ${requestUrlString}`);
+          console.warn('Blocked browser request');
           return route.abort('blockedbyclient');
         }
         throw error;
@@ -238,7 +248,7 @@ const createContext = async (
       const hostname = new URL(requestUrlString).hostname.toLowerCase();
 
       if (AD_SERVING_DOMAINS.some((domain) => hostname.includes(domain))) {
-        console.log(hostname);
+
         return route.abort();
       }
       return route.continue();
@@ -274,9 +284,7 @@ const scrapePage = async (
   actions?: Action[],
   screenshot?: Capture,
 ) => {
-  console.log(
-    `Navigating to ${url} with waitUntil: ${waitUntil} and timeout: ${timeout}ms`,
-  );
+
   let response;
   try {
     response = await page.goto(url, { waitUntil, timeout });
@@ -367,7 +375,7 @@ app.get('/health', async (req: Request, res: Response) => {
       activePages: MAX_CONCURRENT_PAGES - pageSemaphore.getAvailablePermits(),
     });
   } catch (error) {
-    console.error('Health check failed:', error);
+    console.error('Browser health check failed');
     res.status(503).json({
       status: 'unhealthy',
       error: error instanceof Error ? error.message : 'Unknown error occurred',
@@ -385,17 +393,14 @@ app.post('/scrape', async (req: Request, res: Response) => {
     skip_tls_verification = false,
     screenshot,
     actions,
+    targetRules,
   }: UrlModel = req.body;
 
-  console.log(`================= Scrape Request =================`);
-  console.log(`URL: ${url}`);
-  console.log(`Wait After Load: ${wait_after_load}`);
-  console.log(`Timeout: ${timeout}`);
-  console.log(`Headers: ${headers ? JSON.stringify(headers) : 'None'}`);
-  console.log(`Check Selector: ${check_selector ? check_selector : 'None'}`);
-  console.log(`Skip TLS Verification: ${skip_tls_verification}`);
-  console.log(`==================================================`);
-
+  const retain=req.body.retain;
+  if(retain){
+    if(!authorizedSession(req.headers.authorization))return res.sendStatus(401);
+    if(typeof retain.team!=="string"||typeof retain.id!=="string"||skip_tls_verification)return res.sendStatus(400);
+  }
   if (!url) {
     return res.status(400).json({ error: 'URL is required' });
   }
@@ -447,6 +452,7 @@ app.post('/scrape', async (req: Request, res: Response) => {
     const contextBundle = await createContext(
       skip_tls_verification,
       userAgentOverride,
+      undefined, targetRules,
     );
     requestContext = contextBundle.context;
     securityState = contextBundle.securityState;
@@ -458,73 +464,21 @@ app.post('/scrape', async (req: Request, res: Response) => {
     }
 
     if (headers) {
-      // A Cookie header passed through setExtraHTTPHeaders is sent on the first
-      // request but DROPPED on any redirect hop (the browser regenerates the
-      // redirected request from its cookie jar, which is empty). Authenticated
-      // sites that 302 (e.g. to /signin when the session looks absent) then
-      // land on the login page. Seed the cookie jar instead so Chromium re-sends
-      // it on every request, including redirects — matching what a raw HTTP
-      // client does.
-      const cookieHeader = Object.entries(headers).find(
-        ([k]) => k.toLowerCase() === 'cookie',
-      )?.[1];
-      if (cookieHeader) {
-        // Scope cookies to the registrable domain (e.g. ".example.com"), not
-        // host-only. Authenticated pages often 302 across sibling subdomains
-        // (example.com -> app.example.com); a host-only cookie set for the
-        // original host would not be sent to the redirect target, leaving the
-        // request unauthenticated. The Cookie header carries no domain info, so
-        // we apply the eTLD+1 — broad enough to follow the redirect, and these
-        // are first-party cookies being returned to their own origin anyway.
-        let cookieDomain: string | undefined;
-        try {
-          const host = new URL(url).hostname;
-          const labels = host.split('.');
-          cookieDomain = labels.length > 2 ? labels.slice(-2).join('.') : host;
-        } catch {
-          cookieDomain = undefined;
+      // Chromium applies global extra headers to redirected requests too.
+      // Fetch interception changes only this hop and leaves browser cookies alone.
+      const client = await requestContext.newCDPSession(page);
+      await client.send('Fetch.enable', {patterns:[{urlPattern:'*',requestStage:'Request'}]});
+      client.on('Fetch.requestPaused',event=>{
+        const extra=scopedHeaders(url,event.request.url,headers);
+        const fields:Record<string,string>={};
+        for(const [k,v] of Object.entries(event.request.headers))fields[k.toLowerCase()]=String(v);
+        for(const [k,v] of Object.entries(extra)){
+          if(!/^(host|connection|content-length|transfer-encoding|proxy-authorization|user-agent)$/i.test(k))fields[k.toLowerCase()]=v;
         }
-        type SeedCookie = {
-          name: string;
-          value: string;
-          url?: string;
-          domain?: string;
-          path?: string;
-        };
-        const cookies = cookieHeader
-          .split(';')
-          .map((pair) => pair.trim())
-          .filter(Boolean)
-          .map((pair): SeedCookie | null => {
-            const eq = pair.indexOf('=');
-            if (eq === -1) return null;
-            const name = pair.slice(0, eq).trim();
-            const value = pair.slice(eq + 1).trim();
-            return cookieDomain
-              ? { name, value, domain: `.${cookieDomain}`, path: '/' }
-              : { name, value, url };
-          })
-          .filter((c): c is SeedCookie => c !== null);
-        if (cookies.length > 0) {
-          try {
-            await requestContext.addCookies(cookies);
-          } catch (error) {
-            console.warn('Failed to seed cookies from Cookie header:', error);
-          }
-        }
-      }
-
-      // Remove user-agent (already applied at the context level) and cookie
-      // (now seeded into the jar) before forwarding the rest verbatim.
-      const filteredHeaders = Object.fromEntries(
-        Object.entries(headers).filter(([k]) => {
-          const lower = k.toLowerCase();
-          return lower !== 'user-agent' && lower !== 'cookie';
-        }),
-      );
-      if (Object.keys(filteredHeaders).length > 0) {
-        await page.setExtraHTTPHeaders(filteredHeaders);
-      }
+        void client.send('Fetch.continueRequest',{requestId:event.requestId,
+          ...(Object.keys(extra).length?{headers:Object.entries(fields).map(([name,value])=>({name,value}))}:{})})
+          .catch(()=>client.send('Fetch.failRequest',{requestId:event.requestId,errorReason:'Failed'}).catch(()=>{}));
+      });
     }
 
     const result = await scrapePage(
@@ -549,7 +503,16 @@ app.post('/scrape', async (req: Request, res: Response) => {
       );
     }
 
+    if(retain){
+      if(pageError||result.retentionForbidden||res.destroyed)return res.sendStatus(422);
+      if(!adoptPage(retain.team,retain.id,page,requestContext,targetRules,MAX_CONCURRENT_PAGES))return res.sendStatus(429);
+      const retainedContext=requestContext;
+      res.once("close",()=>{if(!res.writableFinished)void retainedContext.close().catch(()=>{});});
+      page=null;
+      requestContext=null;
+    }
     res.json({
+      retained:!!retain,
       content: result.content,
       screenshot: result.screenshot,
       actions: result.actions,
@@ -569,7 +532,7 @@ app.post('/scrape', async (req: Request, res: Response) => {
         pageError: error.message,
       });
     }
-    console.error('Scrape error:', error);
+    console.error('Scrape error', error instanceof Error?error.name:'unknown');
     res
       .status(500)
       .json({ error: 'An error occurred while fetching the page.' });
@@ -581,10 +544,10 @@ app.post('/scrape', async (req: Request, res: Response) => {
   }
 });
 
-mountSessions(app, state => createContext(false, undefined, state), assertSafeTargetUrl, MAX_CONCURRENT_PAGES);
+mountSessions(app, (state,rules) => createContext(false, undefined, state, rules), assertSafeTargetUrl, MAX_CONCURRENT_PAGES);
 
 const start = async () => {
-  ssrfProxyPort = await startSSRFProxy();
+  ssrfProxyPort = (await startSSRFProxy()).port;
   await initializeBrowser();
   app.listen(port, () => {
     console.log(`Server is running on port ${port}`);

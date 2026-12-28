@@ -32,16 +32,41 @@ export const settings = z.strictObject({
 
 export type TargetPolicy = z.infer<typeof settings>;
 type Scores = Record<string, number> | null;
-let loading: Promise<Scores> | undefined;
+const ratingMap = z.record(
+  domain.refine(value => !value.includes("*")),
+  score,
+);
+export function parseRatings(raw: string) {
+  const values = JSON.parse(raw);
+  if (values && typeof values.scores === "object") {
+    const record = z
+      .strictObject({
+        scores: ratingMap,
+        expiresAt: z.iso.datetime({ offset: true }),
+        source: z.string().max(256).optional(),
+      })
+      .parse(values);
+    const expiresAt = Date.parse(record.expiresAt);
+    if (expiresAt <= Date.now()) throw new Error("Stale risk ratings");
+    return { scores: record.scores, expiresAt };
+  }
+  return { scores: ratingMap.parse(values), expiresAt: Infinity };
+}
+let loading: Promise<ReturnType<typeof parseRatings> | null> | undefined;
+let refresh = 0;
 export async function loadScores(): Promise<Scores> {
   if (!config.SMARTCRAWL_RISK_FILE) return null;
-  loading ??= readFile(config.SMARTCRAWL_RISK_FILE, "utf8")
-    .then(raw => z.record(domain, score).parse(JSON.parse(raw)))
-    .catch(() => {
-      loading = undefined;
-      return null;
-    });
-  return loading;
+  if (Date.now() >= refresh) {
+    refresh = Date.now() + 30000;
+    loading = readFile(config.SMARTCRAWL_RISK_FILE, {
+      encoding: "utf8",
+      signal: AbortSignal.timeout(2000),
+    })
+      .then(parseRatings)
+      .catch(() => null);
+  }
+  const snapshot = await loading;
+  return snapshot && Date.now() < snapshot.expiresAt ? snapshot.scores : null;
 }
 const hit = (patterns: string[], host: string) =>
   patterns.some(p =>

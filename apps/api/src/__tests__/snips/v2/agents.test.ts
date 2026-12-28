@@ -68,6 +68,19 @@ describeIf(keyed)("Background research", () => {
     },
     scrapeTimeout,
   );
+  it("rejects unsafe output keys and more than five URLs before inference", async () => {
+    await post("/agent", {
+      prompt: "test",
+      schema: {
+        type: "object",
+        properties: { constructor: { type: "string" } },
+      },
+    }).expect(400);
+    await post("/agent", {
+      ...task,
+      urls: Array(6).fill(TEST_SUITE_WEBSITE),
+    }).expect(400);
+  });
   it(
     "cancels a running collection and preserves terminal state",
     async () => {
@@ -99,6 +112,33 @@ describeIf(keyed && !HAS_AI && !process.env.OPENAI_BASE_URL)(
   },
 );
 describeIf(keyed && HAS_AI)("Configured agent", () => {
+  it(
+    "conforms to a small output schema",
+    async () => {
+      const {
+        body: { id },
+      } = await post("/agent", {
+        ...task,
+        mode: "extract",
+        prompt: "Return the name of the project",
+        schema: {
+          type: "object",
+          properties: { name: { type: "string" } },
+          required: ["name"],
+        },
+      }).expect(200);
+      const r = await awaitResult("/agent/" + id);
+      expect(r.data.name).toMatch(/smartcrawl/i);
+      const {
+        body: { events },
+      } = await get("/agent/" + id + "/trace").expect(200);
+      expect(
+        events.some((e: { type: string }) => e.type === "progress.reported"),
+      ).toBe(true);
+    },
+    scrapeTimeout,
+  );
+
   it(
     "returns a response from the configured model",
     async () => {

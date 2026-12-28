@@ -1,7 +1,11 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import {
   describeIf,
+  HAS_AI,
   TEST_API_URL,
   TEST_SELF_HOST,
   TEST_SUITE_WEBSITE,
@@ -30,6 +34,7 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
           { schedule: { cron: "* * * * *" } },
           { schedule: { cron: "0 * * * *", timezone: "Nowhere" } },
           { targets: [] },
+          { judgeEnabled: true },
           { targets: [{ type: "scrape", urls: ["file:///no"] }] },
         ]) {
           await http
@@ -37,6 +42,115 @@ describeIf(TEST_SELF_HOST && process.env.TEST_KEYED_SERVER === "true")(
             .set("Authorization", owner)
             .send({ ...payload, ...change })
             .expect(400);
+        }
+      },
+      scrapeTimeout,
+    );
+    it(
+      "retries a temporary receiver failure using the same webhook ID",
+      async () => {
+        const received: string[] = [];
+        const receiver = createServer((req, res) => {
+          let text = "";
+          req.setEncoding("utf8");
+          req.on("data", s => {
+            text += s;
+          });
+          req.on("end", () => {
+            received.push(text);
+            res.writeHead(received.length === 1 ? 503 : 204).end();
+          });
+        });
+        receiver.listen(0, "127.0.0.1");
+        await once(receiver, "listening");
+        let base = "";
+        try {
+          const webhook = {
+            url:
+              "http://127.0.0.1:" +
+              (receiver.address() as AddressInfo).port +
+              "/events",
+            events: ["monitor.check.completed"],
+          };
+          const created = await http
+            .post("/v2/monitor")
+            .set("Authorization", owner)
+            .send({ ...payload, webhook })
+            .expect(200);
+          base = "/v2/monitor/" + created.body.data.id;
+          const run = await http
+            .post(base + "/run")
+            .set("Authorization", owner)
+            .send({})
+            .expect(200);
+          await expect
+            .poll(() => received.length, {
+              timeout: scrapeTimeout / 2,
+              interval: 250,
+            })
+            .toBe(2);
+          expect(received[0]).toBe(received[1]);
+          expect(JSON.parse(received[1])).toMatchObject({
+            success: true,
+            type: "monitor.check.completed",
+            id: run.body.id,
+            webhookId: expect.any(String),
+          });
+        } finally {
+          receiver.close();
+          if (base)
+            await http.delete(base).set("Authorization", owner).expect(200);
+        }
+      },
+      scrapeTimeout,
+    );
+    it.skipIf(HAS_AI || !!process.env.OPENAI_BASE_URL)(
+      "refuses judging without a model",
+      async () => {
+        const res = await http
+          .post("/v2/monitor")
+          .set("Authorization", owner)
+          .send({
+            ...payload,
+            judgeEnabled: true,
+            goal: "Track project changes",
+          })
+          .expect(503);
+        expect(res.body.code).toBe("LLM_NOT_CONFIGURED");
+      },
+    );
+    it.skipIf(!HAS_AI)(
+      "applies an explicit goal to the initial observation",
+      async () => {
+        const res = await http
+          .post("/v2/monitor")
+          .set("Authorization", owner)
+          .send({
+            ...payload,
+            judgeEnabled: true,
+            goal: "Flag any mention of Smartcrawl",
+          })
+          .expect(200);
+        const base = "/v2/monitor/" + res.body.data.id;
+        try {
+          const run = await http
+            .post(base + "/run")
+            .set("Authorization", owner)
+            .send({})
+            .expect(200);
+          const path = base + "/checks/" + run.body.id;
+          await expect
+            .poll(async () => (await auth(path).expect(200)).body.data.status, {
+              timeout: scrapeTimeout / 2,
+              interval: 1000,
+            })
+            .toBe("completed");
+          expect((await auth(path)).body.data.pages[0].judgment).toMatchObject({
+            meaningful: expect.any(Boolean),
+            reason: expect.any(String),
+          });
+        } finally {
+          await http.delete(base).set("Authorization", owner).expect(200);
         }
       },
       scrapeTimeout,

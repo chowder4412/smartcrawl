@@ -1,3 +1,4 @@
+import {guardedFetch} from "../../../../lib/outbound";
 import path from "node:path";
 import os from "node:os";
 import { createWriteStream, promises as fs } from "node:fs";
@@ -11,7 +12,6 @@ import {
 import { Writable } from "node:stream";
 import { TransformStream as NodeTransformStream } from "node:stream/web";
 import { v7 as uuid } from "uuid";
-import { fetch as undiciFetch } from "undici";
 import type {
   RequestInit as UndiciRequestInit,
   Response as UndiciResponse,
@@ -229,9 +229,8 @@ export async function fetchFileToBuffer(
   buffer: Buffer;
 }> {
   try {
-    const response = await undiciFetch(url, {
+    const response = await guardedFetch(url, {
       ...init,
-      redirect: "follow",
       dispatcher: getSecureDispatcher(skipTlsVerification),
     });
     if (maxSize !== undefined) {
@@ -294,9 +293,8 @@ export async function downloadFile(
 
   // TODO: maybe we could use tlsclient for this? for proxying
   try {
-    const response = await undiciFetch(url, {
+    const response = await guardedFetch(url, {
       ...init,
-      redirect: "follow",
       dispatcher: getSecureDispatcher(skipTlsVerification),
     });
 

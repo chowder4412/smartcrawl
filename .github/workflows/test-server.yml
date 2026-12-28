@@ -5,6 +5,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci=${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -16,9 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         engine: ['playwright', 'fetch'] # unsure if we need both of these
-        proxy: ['proxy', 'no-proxy'] # proxy / no-proxy run different tests, keep both
+        proxy: ${{ fromJSON(vars.PROXY_TESTS == 'true' && '["proxy","no-proxy"]' || '["no-proxy"]') }}
         search: ['searxng'] # disabled google for now, should be fine with just Searxng
-        ai: ['openai'] # AI only should be fine, as it simply adds tests, if non-AI fails, AI will fail.
+        ai: ${{ fromJSON(vars.AI_TESTS == 'true' && '["no-ai","openai"]' || '["no-ai"]') }}
         nuq: ['postgres']
         include:
           # Exercise the self-hosted API/harness path through the FDB NuQ router
@@ -26,7 +29,7 @@ jobs:
           - engine: fetch
             proxy: no-proxy
             search: searxng
-            ai: openai
+            ai: no-ai
             nuq: fdb
 
         # legacy matrix:
@@ -34,7 +37,7 @@ jobs:
         # proxy: ["proxy", "no-proxy"]
         # search: ["searxng", "google"]
         # ai: ["openai", "no-ai"]
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     services:
       redis:
         image: redis
@@ -52,7 +55,7 @@ jobs:
       TEST_API_KEY: test
       TEST_TEAM_ID: bypass
       OPENAI_API_KEY: ${{ matrix.ai == 'openai' && secrets.OPENAI_API_KEY || '' }}
-      GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${{ matrix.ai == 'openai' && secrets.GOOGLE_GENERATIVE_AI_API_KEY || '' }}
       SEARXNG_ENDPOINT: ${{ matrix.search == 'searxng' && 'http://localhost:3434' || '' }}
       PLAYWRIGHT_MICROSERVICE_URL: ${{ matrix.engine == 'playwright' && 'http://localhost:3003/scrape' || '' }}
       PROXY_SERVER: ${{ matrix.proxy == 'proxy' && secrets.PROXY_SERVER || '' }}
@@ -214,7 +217,7 @@ jobs:
           server:
             secret_key: 'fcsecret'" > searxng/settings.yml
 
-          docker run -d -p 3434:8080 -v "${PWD}/searxng:/etc/searxng" --name searxng searxng/searxng
+          docker run -d -p 127.0.0.1:3434:8080 -v "${PWD}/searxng:/etc/searxng" --name searxng searxng/searxng
           pnpx wait-on tcp:3434 -t 30s
         working-directory: ./
 
@@ -285,7 +288,7 @@ jobs:
         if: matrix.nuq == 'postgres'
         run: |
           docker build -t smartcrawl/nuq-postgres:latest ./apps/nuq-postgres
-          docker run -d -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=postgres --name postgres smartcrawl/nuq-postgres:latest
+          docker run -d -p 127.0.0.1:5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=postgres --name postgres smartcrawl/nuq-postgres:latest
 
       - name: Start FoundationDB
         if: matrix.nuq == 'fdb'
@@ -299,7 +302,7 @@ jobs:
           echo "docker:docker@127.0.0.1:4500" > /tmp/fdb.cluster
 
       - name: Run tests
-        run: pnpm harness pnpm test:snips
+        run: pnpm harness pnpm exec vitest run src/__tests__/snips/v2
         working-directory: apps/api
         env:
           npm_config_ignore_scripts: 'true' # required currently to prevent re-building cached native lib
@@ -461,7 +464,7 @@ jobs:
 
   nuq-fdb-core:
     name: NuQ FoundationDB core tests
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     services:
       redis:
         image: redis

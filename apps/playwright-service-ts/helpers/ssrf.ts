@@ -85,12 +85,15 @@ export const ssrfPrepareRequest =
     allowLocal,
     upstreamProxyUrl,
     resolve,
+    permit,
   }: {
     allowLocal: boolean;
     upstreamProxyUrl?: string;
     resolve?: Resolver;
+    permit?: (hostname:string)=>boolean;
   }): PrepareRequestFunction =>
   async ({ hostname }) => {
+    if (permit && !permit(hostname)) throw new RequestError('Blocked by destination policy',403);
     if (allowLocal) return { upstreamProxyUrl };
 
     const addresses = await resolvePublicAddresses(hostname, resolve);

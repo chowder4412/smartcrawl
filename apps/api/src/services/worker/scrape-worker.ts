@@ -1,3 +1,4 @@
+import { withTargets } from "../../lib/outbound";
 import { filterTargets } from "../../lib/target-policy";
 import { configDotenv } from "dotenv";
 import { config } from "../../config";
@@ -1887,7 +1888,7 @@ export const processJobInternal = async (job: NuQJob<ScrapeJobData>) => {
   // context is applied either way so nothing below records for ZDR jobs.
   return withZeroDataRetention(ctx.zeroDataRetention, () => {
     if (!job.data.traceContext) {
-      return processJobWithTracing(job, logger);
+      return withTargets(ctx.localTargetPolicy, () => processJobWithTracing(job, logger));
     }
 
     return withTraceContextAsync(job.data.traceContext, () =>
@@ -1900,7 +1901,7 @@ export const processJobInternal = async (job: NuQJob<ScrapeJobData>) => {
           "worker.url": job.data.mode === "single_urls" ? job.data.url : "n/a",
         });
 
-        return processJobWithTracing(job, logger);
+        return withTargets(ctx.localTargetPolicy, () => processJobWithTracing(job, logger));
       }),
     );
   });

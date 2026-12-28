@@ -25,6 +25,61 @@ describeIf(
   TEST_SELF_HOST && HAS_PLAYWRIGHT && process.env.TEST_KEYED_SERVER === "true",
 )("Isolated browser sessions", () => {
   it(
+    "retains a form only for the owner until explicit teardown",
+    async () => {
+      const url = TEST_SUITE_WEBSITE + "/retention.html";
+      await post("scrape", {
+        url,
+        retainBrowserSession: true,
+        zeroDataRetention: true,
+      }).expect(422);
+      const { body } = await post("scrape", {
+        url,
+        retainBrowserSession: true,
+        actions: [
+          { type: "click", selector: "#state" },
+          { type: "write", text: "held-value" },
+        ],
+      }).expect(200);
+      const path = "scrape/" + body.data.metadata.scrapeId + "/interact";
+      const command = { actions: [{ type: "value", selector: "#state" }] };
+      try {
+        await api
+          .post("/v2/" + path)
+          .set("Authorization", other)
+          .send(command)
+          .expect(404);
+        const result = await post(path, command).expect(200);
+        expect(result.body).toMatchObject({
+          handoff: "retained",
+          stdout: "held-value",
+        });
+        const fresh = await post("browser", {}).expect(200);
+        const route = "browser/" + fresh.body.id;
+        try {
+          const blank = await post(route + "/execute", {
+            actions: [{ type: "goto", url }, ...command.actions],
+          }).expect(200);
+          expect(blank.body.stdout).not.toContain("held-value");
+          await api
+            .get("/v2/" + route + "/view")
+            .set("Authorization", other)
+            .expect(404);
+          await get(route + "/view")
+            .expect("Content-Type", /image\/jpeg/)
+            .expect("Cache-Control", /no-store/)
+            .expect(200);
+        } finally {
+          await remove(route).expect(200);
+        }
+      } finally {
+        await remove(path).expect(200);
+      }
+      await post(path, command).expect(404);
+    },
+    scrapeTimeout,
+  );
+  it(
     "runs bounded navigation, preserves a page and enforces team boundaries",
     async () => {
       const name = randomUUID();

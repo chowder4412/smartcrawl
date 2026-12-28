@@ -126,6 +126,8 @@ export async function mapController(
         apiKeyId: req.acuc?.api_key_id ?? null,
         billing,
       });
+  const targetRules=targetPolicies.get(req);
+  if(targetRules)ctx.localTargetPolicy=targetRules;
   req.ctx = ctx;
 
   logger.info("Map request", {

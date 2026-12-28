@@ -18,6 +18,12 @@ import type { JsonValue } from "./json-types";
 declare module "../service/request-context" {
   interface RequestContext {
     /** Validated domain rules attached by the authenticated v2 controller. */
+    retainedScrapeId?: string;
+    signingIdentity?: Awaited<
+      ReturnType<
+        typeof import("../controllers/v2/platform/bot").verifySigningIdentity
+      >
+    >;
     localTargetPolicy?: import("./target-policy").TargetPolicy;
     /**
      * The team's flags when the context was built: `null` when the team has

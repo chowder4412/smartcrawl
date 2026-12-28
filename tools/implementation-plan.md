@@ -4,6 +4,23 @@
 
 The pinned set contains 16 archives and 15 distinct projects. One builder archive is a duplicate. The local source check validated 14,443 files and found handlers for all 60 active v2 operations. Both legacy extraction operations still return HTTP 410. This check measures route coverage only.
 
+## Implementation status
+
+The following results cover the self-hosted deployment. See the [operations guide](operations.md) for configuration and limitations.
+
+| Workstream | Implemented and exercised | Remaining evidence or work |
+| --- | --- | --- |
+| URL policy | Redirect checks, policy isolation, browser proxy, nested sitemap and expiring score file tests | An approved reputation feed and network controls for other deployment-specific transports |
+| Catalog | Staged and activated 219 private documents, checked references and rejection of invalid input, tested rollback | Authorized government, paper and protein exports, update schedules and large-scale indexing |
+| Models | Bounded schema handling, a shared daily agent and monitor budget, cancellation and monitor judgments with local model doubles | Real provider behaviour, quality and cost, multi-turn storage and thread deletion |
+| Web Bot Auth | Local signing and verification fixtures, refusal of stale, altered or unsupported requests | Public directory hosting, successful signed transport against a separate operator-controlled receiver |
+| Browser | Retained form field, cross-team isolation, teardown, JPEG frame and fresh-page checks | Continuous video, separate programmable sandbox, multi-instance routing and restart tests |
+| Delivery | Local webhook recovered from HTTP 503 with a stable event ID, authenticated loopback and Redis restart checks | Durable delivery queue, email, Slack, backup restoration, load and image rollback drills |
+
+The [authenticated and regression jobs](https://github.com/chowder4412/smartcrawl/actions/runs/52234119132) and [Compose smoke test](https://github.com/chowder4412/smartcrawl/actions/runs/52234119072) exercised API revision `ac0a788`. The keyed run passed 124 tests and skipped four. It also passed 109 service contracts, eight browser helper tests and seven importer tests. Provider-dependent behavior is unverified.
+
+## Original gap assessment
+
 The private developer catalog and URL filters are the first deliverables from this review. See the [operations guide](operations.md) for setup. The local catalog contains 219 documentation records. Some articles describe hosted features, so a search hit alone does not establish availability on this deployment.
 
 | Area | Evidence in the local source trees | Gap to close |
