@@ -314,7 +314,7 @@ jobs:
             src/__tests__/snips/v2/catalog-and-policy.test.ts src/lib/__tests__/target-policy.test.ts \
             src/__tests__/snips/v2/egress.test.ts src/lib/__tests__/outbound.test.ts \
             src/lib/__tests__/catalog-release.test.ts src/lib/__tests__/agent-inference.test.ts src/lib/__tests__/bot-signature.test.ts \
-            src/services/__tests__/access-control.test.ts \
+            src/services/webhook/delivery.test.ts src/services/__tests__/access-control.test.ts \
             src/controllers/v2/__tests__/parse-upload.test.ts \
             src/search/execute.test.ts src/search/operators.test.ts \
             src/search/providers.test.ts src/search/v2/index.test.ts

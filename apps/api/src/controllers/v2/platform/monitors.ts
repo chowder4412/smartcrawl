@@ -6,6 +6,9 @@ import { createWebhookSchema } from "../../../services/webhook/schema";
 import { dispatch } from "../../../services/local-dispatch";
 import { db, decode, endpoint, Failure, key, now, pageQuery, unsupported, url, uuid } from "./http";
 import { jobs } from "./jobs";
+import { hasModel, reserveModelCall } from "./agents";
+import { judgeChange, whileActive } from "../../../lib/agent-inference";
+import { getModel } from "../../../lib/generic-ai";
 
 const name = z.string().trim().min(1).max(160);
 const schedule = z.strictObject({
@@ -165,8 +168,9 @@ const get = async (team: string, id: string) =>
 const scheduler = (id: string) => "schedule-" + id;
 function validate(row: Monitor) {
   if (row.notification) unsupported("Email and Slack delivery");
-  if (row.judgeEnabled || (row.goal && row.judgeEnabled !== false))
-    unsupported("AI monitor judging");
+  if (row.judgeEnabled && !row.goal) throw new Failure(400, "Supply a goal for monitor judging");
+  if (row.goal && row.judgeEnabled !== false && !hasModel())
+    throw new Failure(503, "Configure an AI provider for monitor judging", "LLM_NOT_CONFIGURED");
   if (row.webhook) url.parse(row.webhook.url);
   row.schedule = normalizeSchedule(row.schedule);
   const ids = new Set<string>();
@@ -525,7 +529,8 @@ export async function runCheck(team: string, id: string, checkId?: string) {
     await persist(team, m, c);
     const prior = decode(z.array(page), (await db().get(base + ":prior")) ?? "[]");
     const previous = new Map(prior.map((p) => [p.targetId + ":" + p.url, p]));
-    const { pages, errors } = await collect(team, m, AbortSignal.timeout(180000));
+    const signal = AbortSignal.timeout(180000);
+    const { pages, errors } = await collect(team, m, signal);
     if (!(await db().hexists(root(team), id))) return;
     const result = {
       totalPages: 0,
@@ -555,6 +560,26 @@ export async function runCheck(team: string, id: string, checkId?: string) {
       }
       const status = !item ? "removed" : !old ? "new" : old.hash === item.hash ? "same" : "changed";
       result[status]++;
+      let judgment: Awaited<ReturnType<typeof judgeChange>> | undefined;
+      let judgmentError: string | undefined;
+      const goal = m.goal;
+      if (status !== "same" && goal && m.judgeEnabled !== false) {
+        try {
+          signal.throwIfAborted();
+          if (!hasModel()) judgmentError = "LLM_NOT_CONFIGURED";
+          else if (!(await reserveModelCall(team))) judgmentError = "MODEL_LIMIT";
+          else {
+            if ((await db().hget(root(team), id)) !== row) return;
+            judgment = await whileActive(signal,
+              async () => (await db().hget(root(team), id)) === row,
+              active => judgeChange(getModel("gpt-4o-mini", undefined, {teamId:team}),
+                goal, source.url, old?.sample ?? null, item?.sample ?? null, active));
+          }
+        } catch {
+          judgmentError = "JUDGMENT_UNAVAILABLE";
+        }
+        if ((await db().hget(root(team), id)) !== row) return;
+      }
       const entry = {
         monitorId: id,
         checkId: c.id,
@@ -563,7 +588,9 @@ export async function runCheck(team: string, id: string, checkId?: string) {
         status,
         currentScrapeId: item?.currentScrapeId,
         previousScrapeId: old?.currentScrapeId,
-        isMeaningful: null,
+        judgment,
+        judgmentError,
+        isMeaningful: judgment?.meaningful ?? null,
         diff:
           status === "changed" ? { text: "- " + old?.sample + "\n+ " + item?.sample } : undefined,
       };
@@ -581,7 +608,7 @@ export async function runCheck(team: string, id: string, checkId?: string) {
       ? errors.length === result.totalPages
         ? "failed"
         : "partial"
-      : "completed";
+        : c.pages.some(p => p.judgmentError) ? "partial" : "completed";
     const latest = await get(team, id);
     latest.lastCheckSummary = result;
     latest.lastRunAt = now();

@@ -110,3 +110,50 @@ export async function whileActive<T>(
     stop.abort();
   }
 }
+
+export async function judgeChange(
+  model: LanguageModel,
+  goal: string,
+  url: string,
+  before: string | null,
+  after: string | null,
+  signal: AbortSignal,
+) {
+  const result = await infer(
+    model,
+    {
+      prompt:
+        "Decide whether this observation matters for the following goal. Use only the before and after samples. Goal: " +
+        goal,
+      schema: {
+        type: "object",
+        properties: {
+          meaningful: { type: "boolean" },
+          confidence: { type: "string", description: "high, medium or low" },
+          reason: {
+            type: "string",
+            description: "A concise explanation of the change",
+          },
+        },
+        required: ["meaningful", "confidence", "reason"],
+      },
+    },
+    [{ url, markdown: JSON.stringify({ before, after }), truncated: true }],
+    signal,
+  );
+  const decision = z
+    .strictObject({
+      meaningful: z.boolean(),
+      confidence: z.enum(["high", "medium", "low"]),
+      reason: z.string().trim().min(1).max(1024),
+    })
+    .parse(result);
+  const type: "added" | "removed" | "changed" =
+    before === null ? "added" : after === null ? "removed" : "changed";
+  return {
+    ...decision,
+    meaningfulChanges: decision.meaningful
+      ? [{ type, before, after, reason: decision.reason }]
+      : [],
+  };
+}

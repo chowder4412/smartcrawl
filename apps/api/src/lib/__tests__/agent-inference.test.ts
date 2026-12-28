@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { infer, whileActive } from "../agent-inference";
+import { infer, whileActive, judgeChange } from "../agent-inference";
 const opts = {
   prompt: "What project?",
   schema: {
@@ -60,4 +60,35 @@ it("aborts in-flight work when another worker records cancellation", async () =>
     ),
   ).rejects.toThrow("stopped");
   expect(stopped).toBe(true);
+});
+
+it("checks a monitor judgment against its contract before delivery", async () => {
+  const run = (text: string) =>
+    judgeChange(
+      model(text),
+      "Track product name",
+      "https://example.org/",
+      "Old",
+      "Smartcrawl",
+      AbortSignal.timeout(3000),
+    );
+  const valid = {
+    meaningful: true,
+    confidence: "high",
+    reason: "The product was renamed",
+  };
+  expect(await run(JSON.stringify(valid))).toMatchObject({
+    ...valid,
+    meaningfulChanges: [
+      {
+        type: "changed",
+        before: "Old",
+        after: "Smartcrawl",
+        reason: valid.reason,
+      },
+    ],
+  });
+  await expect(
+    run(JSON.stringify({ ...valid, confidence: "uncertain" })),
+  ).rejects.toThrow();
 });

@@ -184,10 +184,12 @@ export class WebhookSender {
           method: "POST",
           headers,
           body: payloadString,
+          redirect: "manual",
           dispatcher: getSecureDispatcherNoCookies(),
           signal: abortController.signal,
         });
 
+        await res.body?.cancel().catch(() => {});
         if (!res.ok) {
           const error = new Error(
             `Unexpected response status: ${res.status}`,
@@ -208,7 +210,30 @@ export class WebhookSender {
       }
     };
 
-    return service.modules.webhooks.deliver(ctx, delivery, send);
+    // Keep the same payload and webhookId for every retry. Queued adapters
+    // retain control of their own retry schedule.
+    const deliverMonitor = async () => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await send();
+        } catch (error) {
+          const status = (error as { status?: number })?.status;
+          if (
+            attempt >= 2 ||
+            (status !== undefined &&
+              status < 500 &&
+              ![408, 429].includes(status))
+          )
+            throw error;
+          await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+        }
+      }
+    };
+    return service.modules.webhooks.deliver(
+      ctx,
+      delivery,
+      payload.type.startsWith("monitor.") ? deliverMonitor : send,
+    );
   }
 
   get metadata(): Record<string, string> {
