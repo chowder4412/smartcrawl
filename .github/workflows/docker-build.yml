@@ -42,31 +42,19 @@ jobs:
         platform: [linux/amd64, linux/arm64]
         include:
           - platform: linux/amd64
-            platform_suffix: linux-amd64
-            runner: blacksmith-4vcpu-ubuntu-2404
+            runner: ubuntu-24.04
           - platform: linux/arm64
-            platform_suffix: linux-arm64
-            runner: blacksmith-4vcpu-ubuntu-2404-arm
+            runner: ubuntu-24.04-arm
           - image: api
             context: ./apps/api
-            cache_from: type=registry,ref=ghcr.io/chowder4412/smartcrawl:buildcache-
           - image: playwright-service-ts
             context: ./apps/playwright-service-ts
-            cache_from: ''
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Setup Blacksmith Builder
-        uses: useblacksmith/setup-docker-builder@00b770997181b0ea829a64add3dbd306fe9cfa25 # v1.15.0
-
-      - name: Build image
-        uses: useblacksmith/build-push-action@30c71162f16ea2c27c3e21523255d209b8b538c1 # v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          context: ${{ matrix.context }}
-          push: false
-          platforms: ${{ matrix.platform }}
-          provenance: false
-          build-args: |
-            GIT_SHA=${{ github.sha }}
-          cache-from: ${{ matrix.cache_from && format('{0}{1}', matrix.cache_from, matrix.platform_suffix) || '' }}
+          persist-credentials: false
+      - name: Build native image
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          CONTEXT: ${{ matrix.context }}
+        run: docker build --platform "$PLATFORM" --build-arg GIT_SHA="$GITHUB_SHA" "$CONTEXT"
